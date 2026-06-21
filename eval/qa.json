@@ -1,0 +1,62 @@
+[
+  {
+    "id": "q1",
+    "question": "RAG 检索增强生成是什么？",
+    "expected_sources": ["docs", "chapter8"],
+    "keywords": ["检索", "向量", "embedding"]
+  },
+  {
+    "id": "q2",
+    "question": "Context Engineering 与 RAG 有什么区别？",
+    "expected_sources": ["chapter9", "docs"],
+    "keywords": ["上下文", "记忆", "RAG"]
+  },
+  {
+    "id": "q3",
+    "question": "如何配置 embedding 模型？",
+    "expected_sources": ["chapter8", "code/chapter8"],
+    "keywords": ["embedding", "模型", "配置"]
+  },
+  {
+    "id": "q4",
+    "question": "Agent 工具调用是怎么实现的？",
+    "expected_sources": ["chapter9", "code/chapter9"],
+    "keywords": ["工具", "function", "ReAct"]
+  },
+  {
+    "id": "q5",
+    "question": "hello-agents 项目结构是什么？",
+    "expected_sources": ["README.md"],
+    "keywords": ["hello-agents", "目录", "结构"]
+  },
+  {
+    "id": "q6",
+    "question": "FAISS 向量索引如何使用？",
+    "expected_sources": ["chapter8", "docs"],
+    "keywords": ["FAISS", "索引", "向量"]
+  },
+  {
+    "id": "q7",
+    "question": "Co-creation 毕业设计 PR 要求是什么？",
+    "expected_sources": ["README.md", "docs"],
+    "keywords": ["Co-creation", "PR", "贡献"]
+  },
+  {
+    "id": "q8",
+    "question": "文档分块 chunk_size 应该设多少？",
+    "expected_sources": ["chapter8", "docs"],
+    "keywords": ["chunk", "分块", "overlap"]
+  },
+  {
+    "id": "q9",
+    "question": "ReAct 推理行动循环是什么？",
+    "expected_sources": ["chapter9"],
+    "keywords": ["ReAct", "推理", "行动"]
+  },
+  {
+    "id": "q10",
+    "question": "如何向 hello-agents 提交 Pull Request？",
+    "expected_sources": ["README.md", "docs"],
+    "keywords": ["Pull Request", "Fork", "贡献"]
+  }
+]

@@ -1,0 +1,9 @@
+.env
+.env.local
+__pycache__/
+*.pyc
+.pytest_cache/
+data/users/
+data/index/
+data/chunks.jsonl
+.streamlit/
