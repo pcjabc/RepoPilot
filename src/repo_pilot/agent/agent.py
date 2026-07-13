@@ -1,136 +1,166 @@
-"""Agent 工具与主循环。"""
+"""ExamPilot Agent：setup / 计划 / 答题 / 错题 / RAG 问答。"""
 
 from __future__ import annotations
 
-import json
 import re
-from typing import Any, Callable
+from pathlib import Path
+from typing import Any
 
 from repo_pilot.context.builder import ContextBuilder
+from repo_pilot.ingest.corpus_ingest import ingest_subject
 from repo_pilot.llm.client import chat
 from repo_pilot.notes import user_state as notes
-from repo_pilot.rag.retriever import build_prompt, search
-
-ToolFn = Callable[..., Any]
-
-
-def _tool_search_docs(query: str, top_k: int = 5) -> list[dict]:
-    return search(query, top_k=top_k)
+from repo_pilot.quiz.engine import QuizSession, pick_questions
+from repo_pilot.quiz.grader import Grader
+from repo_pilot.rag.retriever import build_prompt, clear_index_cache, search
 
 
-def _tool_get_user_progress(state: notes.UserState) -> dict:
-    return {
-        "goal": state.goal,
-        "plan_7d": state.plan_7d,
-        "progress": state.progress,
-        "blockers": [b for b in state.blockers if not b.get("resolved")],
-        "summary": notes.get_summary(state),
-    }
-
-
-def _tool_update_note(state: notes.UserState, field: str, value: Any) -> str:
-    if not hasattr(state, field):
-        return f"未知字段: {field}"
-    setattr(state, field, value)
-    notes.save(state)
-    return f"已更新 {field}"
-
-
-def _default_plan(goal: str) -> list[dict]:
-    templates = [
-        ("Fork 仓库，阅读 README，明确 Co-creation 要求", "浏览 docs/ 目录结构"),
-        ("学习 Chapter8 RAG：跑通 ingest 与检索示例", "记录 embedding 配置"),
-        ("学习 Chapter9 Agent：理解工具调用与 ReAct", "对比 RAG vs Context Engineering"),
-        ("选定一个小 issue 或文档改进点", "在 notes 写 PR 大纲"),
-        ("本地实现改动 + 自测", "补充 blockers 到笔记"),
-        ("提交 PR，写清楚动机与测试", "回复 reviewer 评论"),
-        ("复盘 7 天过程，更新 progress", "可选：帮他人答疑"),
-    ]
-    plan = []
-    for day, (t1, t2) in enumerate(templates, 1):
-        plan.append({"day": day, "tasks": [t1, t2], "done": [False, False]})
-    _ = goal
-    return plan
-
-
-def _tool_generate_7day_plan(state: notes.UserState, goal: str) -> list[dict]:
-    state.goal = goal
-    state.plan_7d = _default_plan(goal)
-    notes.save(state)
-    return state.plan_7d
-
-
-TOOLS: dict[str, ToolFn] = {
-    "search_docs": _tool_search_docs,
-    "get_user_progress": _tool_get_user_progress,
-    "update_note": _tool_update_note,
-    "generate_7day_plan": _tool_generate_7day_plan,
-}
-
-
-def _detect_intent(user_text: str) -> str:
-    t = user_text.lower()
-    if any(k in user_text for k in ("7天", "7 天", "计划", "/plan")):
-        return "plan"
-    if any(k in user_text for k in ("进度", "今天该做什么", "/progress", "卡在哪", "阻塞")):
-        return "progress"
-    if "区别" in user_text or "什么是" in user_text or "如何" in user_text:
-        return "rag_qa"
-    return "general"
-
-
-class RepoPilotAgent:
+class ExamPilotAgent:
     def __init__(self, state: notes.UserState) -> None:
         self.state = state
         self.recent_messages: list[dict[str, str]] = []
+        self.quiz_session: QuizSession | None = None
+        self.grader = Grader()
+
+    @property
+    def subject(self) -> str:
+        return self.state.subject or ""
 
     def run(self, user_text: str) -> tuple[str, list[dict]]:
-        """返回 (assistant_reply, rag_chunks_used)。"""
-        intent = _detect_intent(user_text)
-        rag_chunks: list[dict] = []
+        intent = self._detect_intent(user_text)
+
+        if intent == "setup":
+            return self._handle_setup_hint(), []
 
         if intent == "plan":
-            goal = re.sub(r"(?i)/plan\s*", "", user_text).strip() or self.state.goal
-            if not goal:
-                goal = "7 天内给 hello-agents 提交 Co-creation 毕业设计 PR"
-            _tool_generate_7day_plan(self.state, goal)
-            reply = f"已生成 7 天计划，目标：{goal}。请查看左侧任务列表。"
-            self._append_history(user_text, reply)
-            return reply, rag_chunks
+            if not self.state.is_configured():
+                return "请先 /setup 科目 资料路径 开始日期 考试日期", []
+            notes.build_plan(self.state)
+            n = len(self.state.plan_review)
+            return f"已生成 {n} 天复习计划（{self.state.review_start} → {self.state.exam_date}）。请查看侧边栏。", []
 
         if intent == "progress":
-            prog = _tool_get_user_progress(self.state)
-            rag_chunks = search("hello-agents contribution guide", top_k=2)
-            summary = prog["summary"]
-            blockers = prog["blockers"]
-            btxt = "；".join(b["issue"] for b in blockers) if blockers else "当前无未解决阻塞"
-            reply = f"【进度摘要】{summary}\n【未解决阻塞】{btxt}"
-            if rag_chunks:
-                reply += f"\n参考：{rag_chunks[0]['source_path']}"
-            self._append_history(user_text, reply)
-            return reply, rag_chunks
+            return self._progress_reply(), []
 
-        # RAG + CE 综合问答
+        if intent == "quiz":
+            chapter = re.sub(r"(?i)/quiz\s*", "", user_text).strip()
+            return self._start_quiz(chapter), []
+
+        if intent == "wrong":
+            wrongs = notes.get_open_wrongs(self.state)
+            if not wrongs:
+                return "错题本为空。", []
+            lines = [f"- [{w.get('date')}] {w.get('stem', w.get('issue', ''))[:60]}" for w in wrongs[:10]]
+            return "【错题本】\n" + "\n".join(lines), []
+
+        return self._rag_answer(user_text)
+
+    def _handle_setup_hint(self) -> str:
+        return (
+            "请使用：/setup 科目名 资料路径 复习开始日期 考试日期\n"
+            "示例：/setup 操作系统 E:/复习/OS 2026-07-20 2026-07-30"
+        )
+
+    def _progress_reply(self) -> str:
+        summary = notes.get_summary(self.state)
+        wrongs = notes.get_open_wrongs(self.state)
+        wt = "；".join(w.get("stem", "")[:40] for w in wrongs[:3]) if wrongs else "无"
+        today = self._today_tasks()
+        msg = f"【进度】{summary}\n【待复习错题】{wt}"
+        if today:
+            msg += f"\n【今日任务】{today}"
+        if self.subject:
+            chunks = search("复习重点", top_k=1, subject=self.subject)
+            if chunks:
+                msg += f"\n参考：{chunks[0]['source_path']}"
+        return msg
+
+    def _today_tasks(self) -> str:
+        from datetime import date
+
+        today = date.today().isoformat()
+        for e in self.state.plan_review:
+            if e.get("date") == today:
+                tasks = e.get("tasks", [])
+                return "；".join(tasks)
+        if self.state.plan_review:
+            e = self.state.plan_review[0]
+            return "；".join(e.get("tasks", []))
+        return ""
+
+    def _start_quiz(self, chapter: str) -> str:
+        if not self.subject:
+            return "请先 /setup 配置科目与资料。"
+        qs = pick_questions(self.subject, chapter=chapter, n=5)
+        self.quiz_session = QuizSession(self.subject, qs)
+        q = self.quiz_session.current
+        if not q:
+            return "未找到题目，请先 /reindex 或确认习题文件已放入资料目录。"
+        return self._format_question(q, 1, len(qs))
+
+    def _format_question(self, q: dict, num: int, total: int) -> str:
+        lines = [f"**第 {num}/{total} 题** [{q.get('type')}] ({q.get('origin', '')})", q.get("stem", "")]
+        for opt in q.get("options", []):
+            lines.append(opt)
+        lines.append("请在答题区提交答案，或输入 /skip 跳过。")
+        return "\n".join(lines)
+
+    def submit_quiz_answer(self, answer: str) -> str:
+        if not self.quiz_session or self.quiz_session.finished:
+            return "当前无进行中的答题。输入 /quiz [章节] 开始。"
+        result = self.quiz_session.submit(answer, self.grader)
+        if not result.get("correct"):
+            notes.add_wrong(
+                self.state,
+                {
+                    "qid": result.get("qid"),
+                    "stem": result.get("stem"),
+                    "type": result.get("type"),
+                    "user_answer": result.get("user_answer"),
+                    "correct_answer": result.get("correct_answer"),
+                },
+            )
+        fb = "✓" if result.get("correct") else "✗"
+        msg = f"{fb} {result.get('feedback', '')}"
+        if self.quiz_session.finished:
+            correct_n = sum(1 for r in self.quiz_session.results if r.get("correct"))
+            total = len(self.quiz_session.results)
+            msg += f"\n\n本轮结束：{correct_n}/{total} 正确。错题已收录。"
+            self.quiz_session = None
+            return msg
+        q = self.quiz_session.current
+        msg += "\n\n" + self._format_question(q, self.quiz_session.index + 1, len(self.quiz_session.questions))
+        return msg
+
+    def _rag_answer(self, user_text: str) -> tuple[str, list[dict]]:
         query = user_text
-        if "embedding" in user_text.lower():
-            query += " embedding 配置"
-        rag_chunks = search(query, top_k=5)
-        notes_summary = notes.get_summary(self.state)
-
-        open_blockers = [b for b in self.state.blockers if not b.get("resolved")]
+        rag_chunks = search(query, top_k=5, subject=self.subject)
+        summary = notes.get_summary(self.state)
+        wrongs = notes.get_open_wrongs(self.state)
         extra = ""
-        if open_blockers and any(k in user_text for k in ("上次", "失败", "卡")):
-            extra = "\n【历史阻塞】" + "；".join(b["issue"] for b in open_blockers)
-
-        rag_prompt = build_prompt(user_text, rag_chunks) + extra
+        if wrongs and any(k in user_text for k in ("上次", "错题", "失败", "卡", "不会")):
+            extra = "\n【错题本】" + "；".join(w.get("stem", "")[:50] for w in wrongs[:3])
         messages = ContextBuilder.build(
-            user_state_summary=notes_summary,
+            user_state_summary=summary,
             rag_chunks=rag_chunks,
-            recent_messages=self.recent_messages + [{"role": "user", "content": rag_prompt}],
+            recent_messages=self.recent_messages
+            + [{"role": "user", "content": build_prompt(user_text, rag_chunks) + extra}],
         )
         reply = chat(messages)
         self._append_history(user_text, reply)
         return reply, rag_chunks
+
+    def _detect_intent(self, text: str) -> str:
+        t = text.strip().lower()
+        if t.startswith("/setup"):
+            return "setup"
+        if t.startswith("/quiz") or "刷题" in text:
+            return "quiz"
+        if t.startswith("/plan") or "复习计划" in text or "计划" in text:
+            return "plan"
+        if t.startswith("/progress") or t.startswith("/wrong") or "今天该做什么" in text or "进度" in text:
+            return "progress" if not t.startswith("/wrong") else "wrong"
+        return "qa"
 
     def _append_history(self, user_text: str, reply: str) -> None:
         self.recent_messages.append({"role": "user", "content": user_text})
@@ -140,21 +170,68 @@ class RepoPilotAgent:
 
     def handle_command(self, cmd: str) -> str | None:
         cmd = cmd.strip()
+        parsed = notes.parse_setup_command(cmd)
+        if parsed:
+            notes.setup(
+                self.state,
+                parsed["subject"],
+                parsed["corpus_path"],
+                parsed["review_start"],
+                parsed["exam_date"],
+            )
+            cp = Path(parsed["corpus_path"])
+            if not cp.exists():
+                return f"已保存设置，但资料路径不存在：{cp}"
+            clear_index_cache()
+            manifest = ingest_subject(parsed["subject"], cp)
+            notes.apply_ingest_manifest(self.state, manifest)
+            notes.build_plan(self.state)
+            return (
+                f"已配置科目【{parsed['subject']}】\n"
+                f"资料：{parsed['corpus_path']}\n"
+                f"复习 {parsed['review_start']} → 考试 {parsed['exam_date']}\n"
+                f"{self.state.ingest_status}\n"
+                f"已生成 {len(self.state.plan_review)} 天计划。输入 /quiz 开始刷题。"
+            )
+
+        if cmd.startswith("/reindex"):
+            if not self.state.corpus_path:
+                return "请先 /setup"
+            clear_index_cache()
+            manifest = ingest_subject(self.state.subject, Path(self.state.corpus_path))
+            notes.apply_ingest_manifest(self.state, manifest)
+            return f"重新索引完成：{self.state.ingest_status}"
+
+        if cmd.startswith("/plan"):
+            reply, _ = self.run("/plan")
+            return reply
+
+        if cmd == "/progress":
+            return self._progress_reply()
+
+        if cmd.startswith("/wrong"):
+            return self.run("/wrong")[0]
+
+        if cmd.startswith("/quiz"):
+            return self.run(cmd)[0]
+
         if cmd.startswith("/blocker "):
-            issue = cmd[len("/blocker ") :].strip()
+            issue = cmd[9:].strip()
             if issue:
                 notes.add_blocker(self.state, issue)
-                return f"已记录阻塞项：{issue}"
+                return f"已记录：{issue}"
+            return None
+
         if cmd == "/clear":
             self.recent_messages.clear()
-            return "对话历史已清空（笔记保留）。"
-        if cmd.startswith("/plan"):
-            goal = cmd.replace("/plan", "").strip() or self.state.goal
-            if not goal:
-                return "请提供目标，例如：/plan 7天内提交 Co-creation PR"
-            reply, _ = self.run(f"/plan {goal}")
-            return reply
-        if cmd == "/progress":
-            reply, _ = self.run("/progress")
-            return reply
+            self.quiz_session = None
+            return "对话历史已清空（笔记与错题本保留）。"
+
+        if cmd.startswith("/export") or cmd.startswith("/mindmap"):
+            return "导出功能将在下一阶段接入（Word 详细/精简版、思维导图）。"
+
         return None
+
+
+# 向后兼容
+RepoPilotAgent = ExamPilotAgent

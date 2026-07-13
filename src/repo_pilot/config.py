@@ -11,25 +11,36 @@ ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / ".env")
 
 DATA_DIR = ROOT / "data"
-INDEX_DIR = DATA_DIR / "index"
+SUBJECTS_DIR = DATA_DIR / "subjects"
 USERS_DIR = DATA_DIR / "users"
+OUTPUT_DIR = Path(os.getenv("OUTPUT_DIR", str(ROOT / "outputs")))
+
+# 兼容旧版全局索引路径（demo / hello-agents）
+INDEX_DIR = DATA_DIR / "index"
 CHUNKS_PATH = DATA_DIR / "chunks.jsonl"
 FAISS_PATH = INDEX_DIR / "faiss.index"
 META_PATH = INDEX_DIR / "meta.json"
 
-CORPUS_PATH = Path(os.getenv("CORPUS_PATH", "E:/projects/hello-agents"))
+CORPUS_PATH = Path(os.getenv("CORPUS_PATH", ""))
 EMBED_MODEL = os.getenv("EMBED_MODEL", "tfidf").lower()
-LLM_MODEL_ID = os.getenv("LLM_MODEL_ID", "gpt-4o-mini")
+LLM_MODEL_ID = os.getenv("LLM_MODEL_ID", "deepseek-chat")
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
-LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1")
+LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.deepseek.com/v1")
 
-# 默认 corpus 子路径（相对 CORPUS_PATH）
-DEFAULT_CORPUS_SUBPATHS = [
-    "docs",
-    "code/chapter8",
-    "code/chapter9",
-    "README.md",
-]
+WEB_SEARCH_PROVIDER = os.getenv("WEB_SEARCH_PROVIDER", "duckduckgo").lower()
+WEB_SEARCH_API_KEY = os.getenv("WEB_SEARCH_API_KEY", "")
+OCR_ENABLED = os.getenv("OCR_ENABLED", "false").lower() == "true"
+
+DEFAULT_CORPUS_SUBPATHS = ["docs", "code/chapter8", "code/chapter9", "README.md"]
 
 CHUNK_SIZE = 800
 CHUNK_OVERLAP = 100
+
+# 题库优先级
+ORIGIN_PRIORITY = {
+    "past_exam": 100,
+    "homework": 80,
+    "courseware": 50,
+    "generated": 20,
+    "web": 10,
+}

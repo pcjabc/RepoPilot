@@ -10,10 +10,10 @@ except ImportError:
     tiktoken = None  # type: ignore
 
 
-SYSTEM_PROMPT = """你是 RepoPilot，帮助开发者在 7 天内学习并向开源仓库贡献 PR。
-你会结合用户笔记（目标、计划、进度、阻塞项）与 RAG 检索到的文档片段回答。
-引用文档时必须写出 source_path。无依据时说「文档未提及」。
-"""
+SYSTEM_PROMPT = """你是 ExamPilot 期末复习领航助手。
+用户会在运行时提供科目、资料路径、考试日期；你结合本地资料检索（RAG）与用户复习状态（计划、进度、错题本）回答。
+引用资料时必须写出 source_path。无依据时说「资料未提及」。
+答题时优先使用题库中的真题和课后习题。"""
 
 
 def _count_tokens(text: str, enc_name: str = "cl100k_base") -> int:
@@ -47,14 +47,8 @@ class ContextBuilder:
         recent_messages: list[dict[str, str]],
         max_tokens: int = 6000,
     ) -> list[dict[str, str]]:
-        """
-        优先级（裁剪从低到高）：recent_messages < rag_chunks < notes_summary < system
-        """
         system_msg = {"role": "system", "content": SYSTEM_PROMPT}
-        notes_msg = {
-            "role": "system",
-            "content": f"【用户笔记摘要】\n{user_state_summary}",
-        }
+        notes_msg = {"role": "system", "content": f"【用户复习摘要】\n{user_state_summary}"}
 
         rag_lines = []
         for c in rag_chunks:
@@ -62,10 +56,7 @@ class ContextBuilder:
         rag_content = "【RAG 检索】\n" + ("\n".join(rag_lines) if rag_lines else "（无检索结果）")
         rag_msg = {"role": "system", "content": rag_content}
 
-        # 从 recent 开始裁剪
-        trimmed_recent: list[dict[str, str]] = []
-        for m in reversed(recent_messages):
-            trimmed_recent.insert(0, m)
+        trimmed_recent: list[dict[str, str]] = list(recent_messages)
 
         def total_tokens(msgs: list[dict]) -> int:
             return sum(_count_tokens(m["content"]) for m in msgs)

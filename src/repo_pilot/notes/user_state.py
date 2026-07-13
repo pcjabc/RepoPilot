@@ -1,37 +1,44 @@
-"""用户状态（Context Engineering 核心）。"""
+"""用户状态（期末复习 Context Engineering）。"""
 
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import asdict, dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from repo_pilot.config import USERS_DIR
-
-
-@dataclass
-class PlanDay:
-    day: int
-    tasks: list[str]
-    done: list[bool] = field(default_factory=list)
-
-    def __post_init__(self) -> None:
-        if not self.done:
-            self.done = [False] * len(self.tasks)
+from repo_pilot.plan.generator import generate_review_plan
 
 
 @dataclass
 class UserState:
     user_id: str = "default"
-    target_repo: str = "datawhalechina/hello-agents"
-    skill_level: str = "intermediate"
+    # 复习模式
+    subject: str = ""
+    corpus_path: str = ""
+    review_start: str = ""
+    exam_date: str = ""
+    daily_hours: float = 2.0
     goal: str = ""
+    plan_review: list[dict] = field(default_factory=list)
+    wrong_book: list[dict] = field(default_factory=list)
+    progress: dict = field(
+        default_factory=lambda: {
+            "chapters_mastered": [],
+            "practice_done": 0,
+            "mock_scores": [],
+        }
+    )
+    # 兼容旧字段
+    target_repo: str = ""
+    skill_level: str = "intermediate"
     plan_7d: list[dict] = field(default_factory=list)
-    progress: dict = field(default_factory=lambda: {"chapters_read": [], "experiments_done": []})
     blockers: list[dict] = field(default_factory=list)
     updated_at: str = ""
+    ingest_status: str = ""
 
     def touch(self) -> None:
         self.updated_at = datetime.now().isoformat(timespec="seconds")
@@ -43,14 +50,36 @@ class UserState:
     def from_dict(cls, data: dict) -> "UserState":
         return cls(
             user_id=data.get("user_id", "default"),
-            target_repo=data.get("target_repo", "datawhalechina/hello-agents"),
-            skill_level=data.get("skill_level", "intermediate"),
+            subject=data.get("subject", ""),
+            corpus_path=data.get("corpus_path", ""),
+            review_start=data.get("review_start", ""),
+            exam_date=data.get("exam_date", ""),
+            daily_hours=float(data.get("daily_hours", 2.0)),
             goal=data.get("goal", ""),
+            plan_review=data.get("plan_review", []),
+            wrong_book=data.get("wrong_book", []),
+            progress=data.get(
+                "progress",
+                {"chapters_mastered": [], "practice_done": 0, "mock_scores": []},
+            ),
+            target_repo=data.get("target_repo", ""),
+            skill_level=data.get("skill_level", "intermediate"),
             plan_7d=data.get("plan_7d", []),
-            progress=data.get("progress", {"chapters_read": [], "experiments_done": []}),
             blockers=data.get("blockers", []),
             updated_at=data.get("updated_at", ""),
+            ingest_status=data.get("ingest_status", ""),
         )
+
+    def is_configured(self) -> bool:
+        return bool(self.subject and self.corpus_path and self.exam_date)
+
+    def days_to_exam(self) -> int | None:
+        if not self.exam_date:
+            return None
+        try:
+            return (date.fromisoformat(self.exam_date) - date.today()).days
+        except ValueError:
+            return None
 
 
 def _user_path(user_id: str) -> Path:
@@ -76,22 +105,74 @@ def save(state: UserState) -> None:
     )
 
 
-def add_blocker(state: UserState, issue: str) -> None:
-    state.blockers.append(
-        {"date": date.today().isoformat(), "issue": issue, "resolved": False}
+def setup(
+    state: UserState,
+    subject: str,
+    corpus_path: str,
+    review_start: str,
+    exam_date: str,
+    daily_hours: float = 2.0,
+) -> None:
+    state.subject = subject.strip()
+    state.corpus_path = corpus_path.strip().replace("\\", "/")
+    state.review_start = review_start
+    state.exam_date = exam_date
+    state.daily_hours = daily_hours
+    state.goal = f"{subject} 期末备考"
+    save(state)
+
+
+def apply_ingest_manifest(state: UserState, manifest: dict) -> None:
+    state.ingest_status = (
+        f"课件页 {manifest.get('pages_total', 0)} | "
+        f"chunks 已索引 | 习题 {manifest.get('questions_total', 0)} 道"
     )
     save(state)
 
 
-def resolve_blocker(state: UserState, index: int) -> None:
-    if 0 <= index < len(state.blockers):
-        state.blockers[index]["resolved"] = True
-        save(state)
+def build_plan(state: UserState) -> list[dict]:
+    if not state.review_start or not state.exam_date:
+        return []
+    state.plan_review = generate_review_plan(
+        state.subject,
+        state.review_start,
+        state.exam_date,
+        daily_hours=state.daily_hours,
+    )
+    save(state)
+    return state.plan_review
 
 
-def mark_task_done(state: UserState, day: int, task_index: int) -> bool:
-    for entry in state.plan_7d:
-        if entry.get("day") == day:
+def add_wrong(state: UserState, record: dict) -> None:
+    record.setdefault("date", date.today().isoformat())
+    record.setdefault("wrong_count", 1)
+    record.setdefault("resolved", False)
+    for w in state.wrong_book:
+        if w.get("qid") == record.get("qid"):
+            w["wrong_count"] = w.get("wrong_count", 0) + 1
+            w["user_answer"] = record.get("user_answer", w.get("user_answer"))
+            w["last_wrong_at"] = date.today().isoformat()
+            w["review_due"] = (date.today() + timedelta(days=3)).isoformat()
+            save(state)
+            return
+    record["review_due"] = (date.today() + timedelta(days=3)).isoformat()
+    state.wrong_book.append(record)
+    state.progress["practice_done"] = state.progress.get("practice_done", 0) + 1
+    save(state)
+
+
+def get_open_wrongs(state: UserState) -> list[dict]:
+    return [w for w in state.wrong_book if not w.get("resolved")]
+
+
+def add_blocker(state: UserState, issue: str) -> None:
+    state.blockers.append({"date": date.today().isoformat(), "issue": issue, "resolved": False})
+    save(state)
+
+
+def mark_task_done(state: UserState, plan_date: str, task_index: int) -> bool:
+    for entry in state.plan_review:
+        if entry.get("date") == plan_date:
             done = entry.setdefault("done", [False] * len(entry.get("tasks", [])))
             if 0 <= task_index < len(done):
                 done[task_index] = True
@@ -100,23 +181,38 @@ def mark_task_done(state: UserState, day: int, task_index: int) -> bool:
     return False
 
 
-def get_summary(state: UserState, max_chars: int = 200) -> str:
-    """约 200 字摘要，供 Context 注入。"""
-    open_blockers = [b for b in state.blockers if not b.get("resolved")]
-    blocker_txt = "；".join(b["issue"][:40] for b in open_blockers[:2]) or "无"
-    done_count = sum(
-        sum(1 for d in e.get("done", []) if d)
-        for e in state.plan_7d
-    )
-    total_tasks = sum(len(e.get("tasks", [])) for e in state.plan_7d)
-    prog = state.progress or {}
-    chapters = ",".join(prog.get("chapters_read", [])[:3]) or "无"
+def get_summary(state: UserState, max_chars: int = 240) -> str:
+    wrongs = get_open_wrongs(state)
+    wrong_txt = "；".join(w.get("stem", w.get("issue", ""))[:30] for w in wrongs[:2]) or "无"
+    done = sum(sum(1 for d in e.get("done", []) if d) for e in state.plan_review)
+    total = sum(len(e.get("tasks", [])) for e in state.plan_review)
+    mastered = ",".join(state.progress.get("chapters_mastered", [])[:3]) or "无"
     parts = [
-        f"目标:{state.goal or '未设定'}",
-        f"仓库:{state.target_repo}",
-        f"计划进度:{done_count}/{total_tasks}",
-        f"已读章节:{chapters}",
-        f"阻塞:{blocker_txt}",
+        f"科目:{state.subject or '未设置'}",
+        f"考试:{state.exam_date or '未定'}",
+        f"计划:{done}/{total}",
+        f"已掌握:{mastered}",
+        f"错题:{wrong_txt}",
+        f"刷题数:{state.progress.get('practice_done', 0)}",
     ]
-    text = " | ".join(parts)
-    return text[:max_chars]
+    if state.ingest_status:
+        parts.append(f"资料:{state.ingest_status}")
+    return " | ".join(parts)[:max_chars]
+
+
+def parse_setup_command(cmd: str) -> dict[str, str] | None:
+    """
+    /setup 操作系统 E:/复习/OS 2026-07-20 2026-07-30
+    """
+    m = re.match(
+        r"^/setup\s+(\S+)\s+(\S+)\s+(\d{4}-\d{2}-\d{2})\s+(\d{4}-\d{2}-\d{2})\s*$",
+        cmd.strip(),
+    )
+    if not m:
+        return None
+    return {
+        "subject": m.group(1),
+        "corpus_path": m.group(2),
+        "review_start": m.group(3),
+        "exam_date": m.group(4),
+    }

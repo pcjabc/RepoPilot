@@ -62,7 +62,7 @@ def test_context_builder_trims():
 
 
 def test_blocker_summary():
-    state = UserState(goal="提交 PR")
-    add_blocker(state, "embedding 配置失败")
+    state = UserState(subject="操作系统", goal="期末 85+", exam_date="2026-07-30")
+    add_blocker(state, "页面置换算法混淆")
     summary = get_summary(state)
-    assert "embedding" in summary or "阻塞" in summary
+    assert "操作系统" in summary or "错题" in summary or "页面" in summary

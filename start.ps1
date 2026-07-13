@@ -25,5 +25,5 @@ if (-not (Test-Path $indexPath)) {
     & $py -m repo_pilot.ingest.ingest
 }
 
-Write-Host "启动 Streamlit..." -ForegroundColor Green
+Write-Host "启动 ExamPilot (Streamlit)..." -ForegroundColor Green
 & $py -m streamlit run src/repo_pilot/app.py

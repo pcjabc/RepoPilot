@@ -4,6 +4,8 @@ __pycache__/
 *.pyc
 .pytest_cache/
 data/users/
+data/subjects/
 data/index/
 data/chunks.jsonl
+outputs/
 .streamlit/

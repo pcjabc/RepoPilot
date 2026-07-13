@@ -1,5 +1,5 @@
 """agent 包。"""
 
-from repo_pilot.agent.agent import RepoPilotAgent, TOOLS
+from repo_pilot.agent.agent import ExamPilotAgent, RepoPilotAgent
 
-__all__ = ["RepoPilotAgent", "TOOLS"]
+__all__ = ["ExamPilotAgent", "RepoPilotAgent"]
