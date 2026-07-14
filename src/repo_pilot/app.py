@@ -61,7 +61,17 @@ def sidebar_setup(state: notes.UserState) -> None:
             st.rerun()
 
     st.sidebar.markdown("---")
-    st.sidebar.caption("命令：/setup /plan /quiz /progress /wrong /reindex /clear")
+    st.sidebar.caption("命令：/setup /plan /quiz /progress /wrong /export /mindmap /reindex /clear")
+    if state.is_configured():
+        c1, c2 = st.sidebar.columns(2)
+        with c1:
+            if st.button("导出 Word"):
+                agent = refresh_agent()
+                st.sidebar.info(agent.handle_command("/export") or "")
+        with c2:
+            if st.button("思维导图"):
+                agent = refresh_agent()
+                st.sidebar.info(agent.handle_command("/mindmap") or "")
 
 
 def sidebar_plan(state: notes.UserState) -> None:

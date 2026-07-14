@@ -88,7 +88,7 @@ def ingest_subject(subject: str, corpus_path: Path) -> dict[str, Any]:
                         }
                     )
             else:
-                text = _read_text_file(fp)
+                text = _read_file(fp)
                 for i, piece in enumerate(_chunk_text(text, CHUNK_SIZE, CHUNK_OVERLAP)):
                     if len(piece.strip()) < 30:
                         continue

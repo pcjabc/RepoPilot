@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Any
 
 from repo_pilot.context.builder import ContextBuilder
+from repo_pilot.export.mindmap import export_mindmap
+from repo_pilot.export.word_export import export_word
 from repo_pilot.ingest.corpus_ingest import ingest_subject
 from repo_pilot.llm.client import chat
 from repo_pilot.notes import user_state as notes
@@ -227,10 +229,43 @@ class ExamPilotAgent:
             self.quiz_session = None
             return "对话历史已清空（笔记与错题本保留）。"
 
-        if cmd.startswith("/export") or cmd.startswith("/mindmap"):
-            return "导出功能将在下一阶段接入（Word 详细/精简版、思维导图）。"
+        if cmd.startswith("/export"):
+            return self._export_word()
+
+        if cmd.startswith("/mindmap"):
+            return self._export_mindmap()
 
         return None
+
+    def _export_word(self) -> str:
+        if not self.subject:
+            return "请先 /setup 配置科目与资料。"
+        result = export_word(
+            self.subject,
+            state_meta={
+                "review_start": self.state.review_start,
+                "exam_date": self.state.exam_date,
+                "corpus_path": self.state.corpus_path,
+            },
+        )
+        n = result.get("section_count", 0)
+        src = result.get("outline_source", "heuristic")
+        return (
+            f"已导出 Word（{n} 节，大纲来源：{src}）\n"
+            f"- 详细：{result['detailed']}\n"
+            f"- 精简：{result['concise']}"
+        )
+
+    def _export_mindmap(self) -> str:
+        if not self.subject:
+            return "请先 /setup 配置科目与资料。"
+        result = export_mindmap(self.subject)
+        n = result.get("section_count", 0)
+        return (
+            f"已生成超简思维导图（{n} 节，每节 ≤3 要点）\n"
+            f"- Markdown：{result['markdown']}\n"
+            f"- HTML（浏览器打开）：{result['html']}"
+        )
 
 
 # 向后兼容
