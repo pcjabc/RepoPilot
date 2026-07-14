@@ -6,6 +6,7 @@ __pycache__/
 data/users/
 data/subjects/
 data/index/
+data/cache/
 data/chunks.jsonl
 outputs/
 .streamlit/

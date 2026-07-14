@@ -32,10 +32,12 @@ cd E:\tools\skills\repo_pilot
 | `/export` | 导出详细 + 精简两份 Word 总结 |
 | `/mindmap` | 超简思维导图（markmap md + html） |
 | `/search 关键词` | 强制搜网（本地不足时也会自动搜） |
+| `/coverage` | 查看 ingest 页覆盖率 / 题量报告 |
 | `/reindex` | 资料更新后重新解析 |
 | `/clear` | 清空对话 |
 
-产出物默认写到 `outputs/{科目}/`。搜网默认 DuckDuckGo（`ddgs`），见 `.env.example`。
+产出物默认写到 `outputs/{科目}/`。搜网默认 DuckDuckGo（`ddgs`），结果有缓存与可信域加权。  
+PDF 稀疏页可设 `OCR_ENABLED=true`（需本机 Tesseract）。
 
 ## 资料目录建议
 

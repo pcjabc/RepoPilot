@@ -224,6 +224,9 @@ class ExamPilotAgent:
             notes.apply_ingest_manifest(self.state, manifest)
             return f"重新索引完成：{self.state.ingest_status}"
 
+        if cmd.startswith("/coverage"):
+            return self._coverage_report()
+
         if cmd.startswith("/plan"):
             reply, _ = self.run("/plan")
             return reply
@@ -260,6 +263,30 @@ class ExamPilotAgent:
             return reply
 
         return None
+
+    def _coverage_report(self) -> str:
+        if not self.subject:
+            return "请先 /setup 配置科目与资料。"
+        from repo_pilot.subject_paths import subject_manifest
+
+        path = subject_manifest(self.subject)
+        if not path.exists():
+            return "尚无 ingest 报告，请先 /setup 或 /reindex。"
+        import json
+
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        cov = manifest.get("coverage") or {}
+        lines = [
+            f"【覆盖率】{manifest.get('summary', self.state.ingest_status)}",
+            f"物理页 {cov.get('pages_physical', 0)} / 有文本 {cov.get('pages_with_text', 0)} / "
+            f"稀疏 {cov.get('pages_sparse', 0)} / OCR 恢复 {cov.get('pages_ocr_recovered', 0)}",
+            f"chunks {cov.get('chunks_total', 0)} | 习题 {cov.get('questions_total', 0)} "
+            f"| 题型 {cov.get('questions_by_type', {})}",
+            f"校验 {cov.get('checks', {})}",
+        ]
+        for w in (cov.get("warnings") or [])[:8]:
+            lines.append(f"⚠ {w}")
+        return "\n".join(lines)
 
     def _export_word(self) -> str:
         if not self.subject:

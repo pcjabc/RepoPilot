@@ -123,10 +123,20 @@ def setup(
 
 
 def apply_ingest_manifest(state: UserState, manifest: dict) -> None:
-    state.ingest_status = (
-        f"课件页 {manifest.get('pages_total', 0)} | "
-        f"chunks 已索引 | 习题 {manifest.get('questions_total', 0)} 道"
-    )
+    summary = manifest.get("summary")
+    if summary:
+        state.ingest_status = summary
+    else:
+        cov = manifest.get("coverage") or {}
+        ratio = cov.get("page_coverage_ratio")
+        pct = f"{float(ratio) * 100:.0f}%" if ratio is not None else "?"
+        state.ingest_status = (
+            f"页覆盖 {pct} | chunks {manifest.get('chunks_total', cov.get('chunks_total', '?'))} | "
+            f"习题 {manifest.get('questions_total', 0)} 道"
+        )
+    warns = manifest.get("warnings") or (manifest.get("coverage") or {}).get("warnings") or []
+    if warns:
+        state.ingest_status += f" | ⚠{len(warns)}"
     save(state)
 
 
