@@ -94,12 +94,16 @@ $env:PYTHONPATH = "E:\tools\skills\repo_pilot\src"
 python -m pytest eval/tests/ -v
 ```
 
-## 可选后续（非必须）
+## 已补齐（鲁棒性）
 
-1. 本机安装 Tesseract（`chi_sim+eng`）以真正启用 OCR 恢复
-2. 搜网结果写入科目知识库（可选）
-3. FAISS 对部分中文科目路径在 Windows 上的编码兼容
-4. 推送 `feature/exam-review` 与标签到 GitHub
+- FAISS：`rag/faiss_io.py` Windows 非 ASCII 路径临时目录桥接
+- 搜网入库：`tools/web_ingest.py` + `WEB_SEARCH_INGEST`（高可信自动写入 chunks）
+- OCR：`ingest/ocr_env.py` 自动探测 / `TESSERACT_CMD`；命令 `/ocr`
+
+## 可选后续（环境 / 发布）
+
+1. 本机安装 [Tesseract](https://github.com/tesseract-ocr/tesseract)（勾选 `chi_sim`）后设 `OCR_ENABLED=true`
+2. 推送 `feature/exam-review` 与标签 `v0.1-original` 到 GitHub
 
 ## 关键文件
 

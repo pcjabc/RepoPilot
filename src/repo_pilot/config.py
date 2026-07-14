@@ -31,6 +31,9 @@ WEB_SEARCH_PROVIDER = os.getenv("WEB_SEARCH_PROVIDER", "duckduckgo").lower()
 WEB_SEARCH_API_KEY = os.getenv("WEB_SEARCH_API_KEY", "")
 # 本地 RAG 不足时才搜网；设为 false 可关闭自动搜网（仍可用 /search）
 WEB_SEARCH_AUTO = os.getenv("WEB_SEARCH_AUTO", "true").lower() == "true"
+# 搜网高可信结果自动写入科目 chunks（trust≥阈值）
+WEB_SEARCH_INGEST = os.getenv("WEB_SEARCH_INGEST", "true").lower() == "true"
+WEB_INGEST_MIN_TRUST = float(os.getenv("WEB_INGEST_MIN_TRUST", "1.0"))
 OCR_ENABLED = os.getenv("OCR_ENABLED", "false").lower() == "true"
 
 DEFAULT_CORPUS_SUBPATHS = ["docs", "code/chapter8", "code/chapter9", "README.md"]

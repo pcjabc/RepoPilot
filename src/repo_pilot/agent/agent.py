@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from repo_pilot.config import WEB_SEARCH_AUTO
+from repo_pilot.config import WEB_INGEST_MIN_TRUST, WEB_SEARCH_AUTO, WEB_SEARCH_INGEST
 from repo_pilot.context.builder import ContextBuilder
 from repo_pilot.export.mindmap import export_mindmap
 from repo_pilot.export.word_export import export_word
@@ -16,6 +16,7 @@ from repo_pilot.notes import user_state as notes
 from repo_pilot.quiz.engine import QuizSession, pick_questions
 from repo_pilot.quiz.grader import Grader
 from repo_pilot.rag.retriever import build_prompt, clear_index_cache, search
+from repo_pilot.tools.web_ingest import ingest_web_hits
 from repo_pilot.tools.web_search import (
     extract_search_query,
     local_rag_sufficient,
@@ -165,9 +166,20 @@ class ExamPilotAgent:
             + [{"role": "user", "content": build_prompt(query, rag_chunks, web_chunks) + extra}],
         )
         reply = chat(messages)
+        if web_chunks and self.subject and WEB_SEARCH_INGEST:
+            saved = ingest_web_hits(
+                self.subject,
+                web_chunks,
+                min_trust=WEB_INGEST_MIN_TRUST,
+                rebuild_index=True,
+            )
+            if saved.get("added"):
+                reply += f"\n\n（已将 {saved['added']} 条高可信网页写入本地知识库）"
         self._append_history(user_text, reply)
         # 返回给 UI 的来源：本地优先，再附网页 URL
-        sources = rag_chunks + [{"source_path": w.get("source_path"), "text": w.get("snippet", "")} for w in web_chunks]
+        sources = rag_chunks + [
+            {"source_path": w.get("source_path"), "text": w.get("snippet", "")} for w in web_chunks
+        ]
         return reply, sources
 
     def _detect_intent(self, text: str) -> str:
@@ -227,6 +239,9 @@ class ExamPilotAgent:
         if cmd.startswith("/coverage"):
             return self._coverage_report()
 
+        if cmd.startswith("/ocr"):
+            return self._ocr_status()
+
         if cmd.startswith("/plan"):
             reply, _ = self.run("/plan")
             return reply
@@ -263,6 +278,25 @@ class ExamPilotAgent:
             return reply
 
         return None
+
+    def _ocr_status(self) -> str:
+        from repo_pilot.config import OCR_ENABLED
+        from repo_pilot.ingest.ocr_env import configure_ocr, find_tesseract
+
+        info = configure_ocr()
+        cmd = info.get("cmd") or find_tesseract()
+        lines = [
+            f"OCR_ENABLED={OCR_ENABLED}",
+            f"Tesseract={'可用: ' + cmd if info.get('available') else '未检测到'}",
+        ]
+        if not info.get("available"):
+            lines.append(
+                "安装：https://github.com/tesseract-ocr/tesseract （勾选 chi_sim）"
+                " 或设置 TESSERACT_CMD=完整路径后重开应用。"
+            )
+        else:
+            lines.append("稀疏/扫描页在 ingest 时会自动 OCR 复检（需 OCR_ENABLED=true）。")
+        return "\n".join(lines)
 
     def _coverage_report(self) -> str:
         if not self.subject:

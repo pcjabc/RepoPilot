@@ -62,7 +62,7 @@ def sidebar_setup(state: notes.UserState) -> None:
 
     st.sidebar.markdown("---")
     st.sidebar.caption(
-        "命令：/setup /plan /quiz /progress /wrong /search /export /mindmap /coverage /reindex /clear"
+        "命令：/setup /plan /quiz /progress /wrong /search /export /mindmap /coverage /ocr /reindex /clear"
     )
     if state.is_configured():
         c1, c2 = st.sidebar.columns(2)

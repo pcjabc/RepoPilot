@@ -13,6 +13,9 @@ SPARSE_CHAR_THRESHOLD = 30
 
 def _ocr_page(page) -> str:
     """尝试对单页 OCR。无 Tesseract 时返回空串。"""
+    from repo_pilot.ingest.ocr_env import configure_ocr
+
+    configure_ocr()
     try:
         # PyMuPDF：依赖本机 tesseract；失败则降级
         tp = page.get_textpage_ocr(language="chi_sim+eng", dpi=200)

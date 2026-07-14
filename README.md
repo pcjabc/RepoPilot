@@ -33,11 +33,12 @@ cd E:\tools\skills\repo_pilot
 | `/mindmap` | 超简思维导图（markmap md + html） |
 | `/search 关键词` | 强制搜网（本地不足时也会自动搜） |
 | `/coverage` | 查看 ingest 页覆盖率 / 题量报告 |
+| `/ocr` | 检测本机 Tesseract / OCR 配置 |
 | `/reindex` | 资料更新后重新解析 |
 | `/clear` | 清空对话 |
 
-产出物默认写到 `outputs/{科目}/`。搜网默认 DuckDuckGo（`ddgs`），结果有缓存与可信域加权。  
-PDF 稀疏页可设 `OCR_ENABLED=true`（需本机 Tesseract）。
+产出物默认写到 `outputs/{科目}/`。搜网默认 DuckDuckGo（`ddgs`），结果有缓存与可信域加权；高可信条目可自动入库（`WEB_SEARCH_INGEST`）。  
+PDF 稀疏页可设 `OCR_ENABLED=true`（`/ocr` 检测 Tesseract；支持 `TESSERACT_CMD`）。
 
 ## 资料目录建议
 

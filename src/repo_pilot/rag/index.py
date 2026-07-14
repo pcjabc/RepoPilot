@@ -10,6 +10,8 @@ import numpy as np
 
 from repo_pilot.config import FAISS_PATH, META_PATH
 from repo_pilot.rag.embedder import TfidfEmbedder, create_embedder, embedder_path_prefix
+from repo_pilot.rag.faiss_io import read_index as faiss_read_index
+from repo_pilot.rag.faiss_io import write_index as faiss_write_index
 from repo_pilot.subject_paths import (
     subject_embedder_prefix,
     subject_faiss,
@@ -34,7 +36,7 @@ def _build_index_at(
     index.add(vectors)
 
     faiss_path.parent.mkdir(parents=True, exist_ok=True)
-    faiss.write_index(index, str(faiss_path))
+    faiss_write_index(index, faiss_path)
     embedder.save(embed_prefix)
 
     meta = [
@@ -64,7 +66,7 @@ def build_subject_index(subject: str, chunks: list[dict[str, Any]]) -> None:
 
 class VectorIndex:
     def __init__(self, faiss_path=FAISS_PATH, meta_path=META_PATH, embed_prefix: str | None = None) -> None:
-        self.index = faiss.read_index(str(faiss_path))
+        self.index = faiss_read_index(faiss_path)
         self.meta: list[dict] = json.loads(meta_path.read_text(encoding="utf-8"))
         prefix = embed_prefix or embedder_path_prefix()
         tfidf = faiss_path.parent / "embedder_tfidf.pkl"
