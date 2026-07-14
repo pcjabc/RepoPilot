@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -15,22 +16,41 @@ def _ocr_page(page) -> str:
     """尝试对单页 OCR。无 Tesseract 时返回空串。"""
     from repo_pilot.ingest.ocr_env import configure_ocr
 
-    configure_ocr()
+    cfg = configure_ocr()
+    langs = _ocr_langs()
     try:
         # PyMuPDF：依赖本机 tesseract；失败则降级
-        tp = page.get_textpage_ocr(language="chi_sim+eng", dpi=200)
+        tp = page.get_textpage_ocr(language=langs, dpi=200)
         return (page.get_text("text", textpage=tp) or "").strip()
     except Exception:
         pass
+    if not cfg.get("available"):
+        return ""
     try:
         import pytesseract
         from PIL import Image
 
         pix = page.get_pixmap(dpi=200)
         img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-        return (pytesseract.image_to_string(img, lang="chi_sim+eng") or "").strip()
+        return (pytesseract.image_to_string(img, lang=langs) or "").strip()
     except Exception:
         return ""
+
+
+def _ocr_langs() -> str:
+    """优先简体中文；无 chi_sim 时退回 eng。"""
+    from repo_pilot.ingest.ocr_env import find_tesseract
+
+    cmd = find_tesseract()
+    if not cmd:
+        return "eng"
+    tessdata = Path(cmd).parent / "tessdata"
+    prefix = os.environ.get("TESSDATA_PREFIX")
+    if prefix:
+        tessdata = Path(prefix)
+    if (tessdata / "chi_sim.traineddata").exists() and (tessdata / "chi_sim.traineddata").stat().st_size > 100_000:
+        return "chi_sim+eng"
+    return "eng"
 
 
 def parse_pdf(

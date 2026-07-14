@@ -35,6 +35,13 @@ WEB_SEARCH_AUTO = os.getenv("WEB_SEARCH_AUTO", "true").lower() == "true"
 WEB_SEARCH_INGEST = os.getenv("WEB_SEARCH_INGEST", "true").lower() == "true"
 WEB_INGEST_MIN_TRUST = float(os.getenv("WEB_INGEST_MIN_TRUST", "1.0"))
 OCR_ENABLED = os.getenv("OCR_ENABLED", "false").lower() == "true"
+# 若设置则优先使用（Windows 自定义安装路径）
+_TESS_CMD = os.getenv("TESSERACT_CMD", "").strip()
+if _TESS_CMD:
+    os.environ["TESSERACT_CMD"] = _TESS_CMD
+_TESSDATA = os.getenv("TESSDATA_PREFIX", "").strip()
+if _TESSDATA:
+    os.environ["TESSDATA_PREFIX"] = _TESSDATA
 
 DEFAULT_CORPUS_SUBPATHS = ["docs", "code/chapter8", "code/chapter9", "README.md"]
 

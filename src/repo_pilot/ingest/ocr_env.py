@@ -7,6 +7,7 @@ import shutil
 from pathlib import Path
 
 _CANDIDATES = [
+    Path(r"E:\tools\TesseractOCR\tesseract.exe"),
     Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
     Path(r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"),
     Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Tesseract-OCR" / "tesseract.exe",
