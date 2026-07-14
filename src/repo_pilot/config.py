@@ -29,6 +29,8 @@ LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.deepseek.com/v1")
 
 WEB_SEARCH_PROVIDER = os.getenv("WEB_SEARCH_PROVIDER", "duckduckgo").lower()
 WEB_SEARCH_API_KEY = os.getenv("WEB_SEARCH_API_KEY", "")
+# 本地 RAG 不足时才搜网；设为 false 可关闭自动搜网（仍可用 /search）
+WEB_SEARCH_AUTO = os.getenv("WEB_SEARCH_AUTO", "true").lower() == "true"
 OCR_ENABLED = os.getenv("OCR_ENABLED", "false").lower() == "true"
 
 DEFAULT_CORPUS_SUBPATHS = ["docs", "code/chapter8", "code/chapter9", "README.md"]

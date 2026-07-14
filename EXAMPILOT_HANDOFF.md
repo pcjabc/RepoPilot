@@ -9,7 +9,7 @@
 
 - **用户运行时提供**：科目名、资料路径、复习起止/考试日期（不绑死某门课）
 - **本地资料优先**：课件 PDF、习题（选择/填空/简答/大题）、真题
-- **网络搜索**：规划中（P3），本地 RAG 不足时再 `web_search`
+- **网络搜索**：本地 RAG 不足时自动 `web_search`（DuckDuckGo/`ddgs`）；`/search` 强制搜网
 - **产出物（部分未做）**：详细/精简 Word、超简思维导图、快速答题、错题本、用户日期计划
 
 ## 代码位置与 Git
@@ -34,7 +34,7 @@ git status
 
 1. **科目 / 资料 / 日期**：由最终用户交给 Agent（`/setup` 或侧边栏），不是写死在 `.env`
 2. **资料格式**：全套 PPT 课件（PDF，需精准解析）、课上课后习题（多题型）
-3. **网络**：Agent 可自主搜网补充（待实现）
+3. **网络**：本地优先；不足或用户要求时搜网补充（已实现）
 4. **解析**：力求全量入库；工程上用页级覆盖率 + 题量校验，而非口头 100%
 5. **产出**：详细总结 Word + 精简总结 Word（用户自选）；超简思维导图（待实现）
 6. **答题**：课后题/往年题最高优先级，没有才 AI 出题；错题本
@@ -66,6 +66,7 @@ git status
 | `/clear` | 清空对话（保留笔记） |
 | `/export` | 详细 + 精简两份 Word → `outputs/{科目}/` |
 | `/mindmap` | 超简 markmap（`.md` + `.html`） |
+| `/search 关键词` | 强制搜网（也可说「搜一下…」） |
 
 ### 启动
 
@@ -77,18 +78,18 @@ cd E:\tools\skills\repo_pilot
 
 LLM：DeepSeek，配置在本地 `.env`（勿提交；`.gitignore` 已忽略）。
 
-## 已实现（本阶段）
+## 已实现（导出 / 搜网）
 
-- `/export`：`export/word_export.py` + `export/outline.py`（启发式大纲，有 API 可精炼）
-- `/mindmap`：`export/mindmap.py`（≤8 节、每节 ≤3 叶节点；md + markmap HTML）
-- Streamlit 侧边栏「导出 Word / 思维导图」按钮
-- 测试：`eval/tests/test_export.py`
+- `/export`：`export/word_export.py` + `export/outline.py`
+- `/mindmap`：`export/mindmap.py`
+- `tools/web_search.py`：本地优先；`WEB_SEARCH_AUTO`；provider=`duckduckgo|brave|mock|off`
+- 测试：`eval/tests/test_export.py`、`eval/tests/test_web_search.py`
 
 ## 未实现（下一阶段建议顺序）
 
-1. **web_search** + 本地优先策略
-2. PDF OCR 复检 + `ingest_manifest` 覆盖率报告细化
-3. 习题从 PDF 更准的结构化（现主要靠 docx/md）
+1. PDF OCR 复检 + `ingest_manifest` 覆盖率报告细化
+2. 习题从 PDF 更准的结构化（现主要靠 docx/md）
+3. 搜网结果缓存 / 引文可信度过滤（可选）
 
 ## 关键文件
 
@@ -107,6 +108,7 @@ src/repo_pilot/
   export/outline.py      # 按资料分节抽要点
   export/word_export.py  # 详细/精简 Word
   export/mindmap.py      # markmap md/html
+  tools/web_search.py    # 本地优先搜网
   rag/retriever.py       # search(..., subject=)
   rag/index.py           # build_subject_index
   config.py
@@ -121,7 +123,7 @@ README.md                # 已改写为 ExamPilot 说明
 工作目录：E:\tools\skills\repo_pilot
 分支：feature/exam-review
 请先 Read @EXAMPILOT_HANDOFF.md，确认当前进度后：
-实现 web_search（本地 RAG 不足时再搜网）。
+实现 PDF OCR 复检与 ingest 覆盖率报告细化。
 不要回退到 hello-agents 开源贡献产品叙事；原版用标签 v0.1-original。
 ```
 

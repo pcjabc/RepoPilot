@@ -78,8 +78,13 @@ def _fallback_keyword_search(query: str, top_k: int, subject: str) -> list[dict[
     return hits[:top_k]
 
 
-def build_prompt(query: str, chunks: list[dict[str, Any]]) -> str:
-    if not chunks:
+def build_prompt(
+    query: str,
+    chunks: list[dict[str, Any]],
+    web_chunks: list[dict[str, Any]] | None = None,
+) -> str:
+    web_chunks = web_chunks or []
+    if not chunks and not web_chunks:
         return (
             f"用户问题：{query}\n\n"
             "【检索结果】无相关文档。\n"
@@ -90,12 +95,21 @@ def build_prompt(query: str, chunks: list[dict[str, Any]]) -> str:
         ctx_lines.append(
             f"[{i}] source_path={c['source_path']} chunk_id={c['chunk_id']}\n{c['text']}"
         )
-    ctx = "\n\n".join(ctx_lines)
+    ctx = "\n\n".join(ctx_lines) if ctx_lines else "（本地无命中）"
+    web_block = ""
+    if web_chunks:
+        wlines = []
+        for i, c in enumerate(web_chunks, 1):
+            wlines.append(
+                f"[W{i}] url={c.get('source_path', '')}\n"
+                f"{c.get('title', '')}\n{c.get('snippet') or c.get('text', '')}"
+            )
+        web_block = "\n\n【网络补充】\n" + "\n\n".join(wlines)
     return (
         f"用户问题：{query}\n\n"
-        f"【检索片段】\n{ctx}\n\n"
+        f"【本地检索片段】\n{ctx}{web_block}\n\n"
         "回答要求：\n"
-        "1. 必须引用至少一条 source_path\n"
-        "2. 若片段不足以回答，明确说「资料未提及」\n"
+        "1. 优先依据本地 source_path；使用网页时必须写出 URL\n"
+        "2. 本地不足且无可用网页时，明确说「资料未提及」\n"
         "3. 结合用户复习进度与错题给出可执行建议"
     )

@@ -31,10 +31,11 @@ cd E:\tools\skills\repo_pilot
 | `/wrong` | 查看错题本 |
 | `/export` | 导出详细 + 精简两份 Word 总结 |
 | `/mindmap` | 超简思维导图（markmap md + html） |
+| `/search 关键词` | 强制搜网（本地不足时也会自动搜） |
 | `/reindex` | 资料更新后重新解析 |
 | `/clear` | 清空对话 |
 
-产出物默认写到 `outputs/{科目}/`。
+产出物默认写到 `outputs/{科目}/`。搜网默认 DuckDuckGo（`ddgs`），见 `.env.example`。
 
 ## 资料目录建议
 
@@ -54,6 +55,7 @@ E:/复习/操作系统/
 - **rag/**：按科目 FAISS 检索
 - **plan/**：用户自定起止日期排计划
 - **export/**：Word 详细/精简总结 + Markmap 思维导图
+- **tools/**：`web_search`（本地优先，不足再搜网）
 
 ## 测试
 

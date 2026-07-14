@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from repo_pilot.config import WEB_SEARCH_AUTO
 from repo_pilot.context.builder import ContextBuilder
 from repo_pilot.export.mindmap import export_mindmap
 from repo_pilot.export.word_export import export_word
@@ -15,6 +16,12 @@ from repo_pilot.notes import user_state as notes
 from repo_pilot.quiz.engine import QuizSession, pick_questions
 from repo_pilot.quiz.grader import Grader
 from repo_pilot.rag.retriever import build_prompt, clear_index_cache, search
+from repo_pilot.tools.web_search import (
+    extract_search_query,
+    local_rag_sufficient,
+    wants_web_search,
+    web_search,
+)
 
 
 class ExamPilotAgent:
@@ -135,27 +142,40 @@ class ExamPilotAgent:
         return msg
 
     def _rag_answer(self, user_text: str) -> tuple[str, list[dict]]:
-        query = user_text
+        force_web = wants_web_search(user_text)
+        query = extract_search_query(user_text) if force_web else user_text
         rag_chunks = search(query, top_k=5, subject=self.subject)
+        web_chunks: list[dict] = []
+        if force_web or (WEB_SEARCH_AUTO and not local_rag_sufficient(rag_chunks)):
+            web_chunks = web_search(query, max_results=5, subject=self.subject)
         summary = notes.get_summary(self.state)
         wrongs = notes.get_open_wrongs(self.state)
         extra = ""
         if wrongs and any(k in user_text for k in ("上次", "错题", "失败", "卡", "不会")):
             extra = "\n【错题本】" + "；".join(w.get("stem", "")[:50] for w in wrongs[:3])
+        if web_chunks and not force_web:
+            extra += "\n（已自动搜网补充，因本地命中不足）"
+        elif force_web and web_chunks:
+            extra += "\n（按你的要求已搜网）"
         messages = ContextBuilder.build(
             user_state_summary=summary,
             rag_chunks=rag_chunks,
+            web_chunks=web_chunks,
             recent_messages=self.recent_messages
-            + [{"role": "user", "content": build_prompt(user_text, rag_chunks) + extra}],
+            + [{"role": "user", "content": build_prompt(query, rag_chunks, web_chunks) + extra}],
         )
         reply = chat(messages)
         self._append_history(user_text, reply)
-        return reply, rag_chunks
+        # 返回给 UI 的来源：本地优先，再附网页 URL
+        sources = rag_chunks + [{"source_path": w.get("source_path"), "text": w.get("snippet", "")} for w in web_chunks]
+        return reply, sources
 
     def _detect_intent(self, text: str) -> str:
         t = text.strip().lower()
         if t.startswith("/setup"):
             return "setup"
+        if t.startswith("/search") or wants_web_search(text):
+            return "qa"
         if t.startswith("/quiz") or "刷题" in text:
             return "quiz"
         if t.startswith("/plan") or "复习计划" in text or "计划" in text:
@@ -234,6 +254,10 @@ class ExamPilotAgent:
 
         if cmd.startswith("/mindmap"):
             return self._export_mindmap()
+
+        if cmd.startswith("/search"):
+            reply, _ = self._rag_answer(cmd)
+            return reply
 
         return None
 
