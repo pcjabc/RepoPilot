@@ -48,6 +48,13 @@ DEFAULT_CORPUS_SUBPATHS = ["docs", "code/chapter8", "code/chapter9", "README.md"
 CHUNK_SIZE = 800
 CHUNK_OVERLAP = 100
 
+# RAG 管线开关
+RAG_HYBRID = os.getenv("RAG_HYBRID", "true").lower() == "true"
+RAG_HIERARCHY = os.getenv("RAG_HIERARCHY", "true").lower() == "true"
+RAG_RERANK = os.getenv("RAG_RERANK", "true").lower() == "true"
+RAG_PARENT_TOP = int(os.getenv("RAG_PARENT_TOP", "4"))
+RAG_CANDIDATE_MULTIPLIER = int(os.getenv("RAG_CANDIDATE_MULTIPLIER", "4"))
+
 # 题库优先级
 ORIGIN_PRIORITY = {
     "past_exam": 100,

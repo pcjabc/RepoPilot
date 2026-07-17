@@ -38,8 +38,32 @@ def subject_meta(subject: str) -> Path:
     return subject_index_dir(subject) / "meta.json"
 
 
+def subject_parents(subject: str) -> Path:
+    return subject_index_dir(subject) / "parents.json"
+
+
+def subject_bm25(subject: str) -> Path:
+    return subject_index_dir(subject) / "bm25_children.pkl"
+
+
+def subject_bm25_parents(subject: str) -> Path:
+    return subject_index_dir(subject) / "bm25_parents.pkl"
+
+
+def subject_parent_faiss(subject: str) -> Path:
+    return subject_index_dir(subject) / "faiss_parents.index"
+
+
+def subject_parent_meta(subject: str) -> Path:
+    return subject_index_dir(subject) / "parents_meta.json"
+
+
 def subject_embedder_prefix(subject: str) -> str:
     return str(subject_index_dir(subject) / "embedder")
+
+
+def subject_parent_embedder_prefix(subject: str) -> str:
+    return str(subject_index_dir(subject) / "embedder_parent")
 
 
 def subject_outputs(subject: str) -> Path:
