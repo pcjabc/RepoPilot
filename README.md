@@ -55,18 +55,10 @@ E:/复习/操作系统/
 - **ingest/**：PDF（PyMuPDF）+ 习题结构化 + 多科目 `data/subjects/{科目}/`
 - **quiz/**：题库优先级出题 + 判分 + 错题收录
 - **notes/**：科目、路径、日期、计划、错题本（CE）
-- **rag/**：层级 parent→child + FAISS 稠密 / BM25 稀疏（RRF）+ 特征 rerank
+- **rag/**：按科目 FAISS；层级索引（parent→child）+ 混合检索（向量+关键词+RRF）+ 重排
 - **plan/**：用户自定起止日期排计划
 - **export/**：Word 详细/精简总结 + Markmap 思维导图
 - **tools/**：`web_search`（本地优先，不足再搜网）
-
-### RAG 管线（默认开启）
-
-1. **层级检索**：先在「文档/页」parent 上粗排，再展开到 child chunks  
-2. **混合索引**：FAISS（稠密）+ BM25（稀疏），用 **RRF** 融合  
-3. **Rerank**：短语/标题/长度等特征二次打分后取 top_k  
-
-可用 `.env` 中 `RAG_HYBRID` / `RAG_HIERARCHY` / `RAG_RERANK` 开关。科目资料变更后请 `/reindex`。
 
 ## 测试
 

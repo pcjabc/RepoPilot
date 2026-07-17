@@ -1,4 +1,4 @@
-"""层级 / 混合 / rerank 检索测试。"""
+"""层级索引 / 混合检索 / 重排 测试。"""
 
 from __future__ import annotations
 
@@ -9,116 +9,109 @@ ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
 sys.path.insert(0, str(SRC))
 
-from repo_pilot.rag.bm25 import BM25Index, rrf_fuse  # noqa: E402
 from repo_pilot.rag.hierarchy import build_parents, parent_id_of  # noqa: E402
-from repo_pilot.rag.index import build_subject_index, load_subject_index  # noqa: E402
-from repo_pilot.rag.rerank import rerank  # noqa: E402
+from repo_pilot.rag.index import build_subject_index, load_subject_index, load_subject_parent_index  # noqa: E402
+from repo_pilot.rag.rerank import feature_rerank, reciprocal_rank_fusion, rerank  # noqa: E402
 from repo_pilot.rag.retriever import clear_index_cache, search  # noqa: E402
 
 
-def test_bm25_and_rrf():
-    bm = BM25Index().fit(
-        ["进程调度算法包括时间片轮转", "虚拟内存与分页机制", "死锁的四个必要条件"],
-        ids=["a", "b", "c"],
-    )
-    hits = bm.search("进程 调度", top_k=2)
-    assert hits and hits[0][0] == "a"
-    fused = rrf_fuse([[("a", 0.9), ("b", 0.5)], [("b", 1.0), ("c", 0.2)]])
-    assert fused[0][0] in {"a", "b"}
-
-
-def test_hierarchy_parents():
+def test_parent_id_and_build_parents():
     chunks = [
-        {"chunk_id": "f#p1#0", "source_path": "课件/ch1.pdf", "page": 1, "text": "# 第一章 进程\n进程是程序的一次执行。"},
-        {"chunk_id": "f#p1#1", "source_path": "课件/ch1.pdf", "page": 1, "text": "就绪、运行、阻塞是基本状态。"},
-        {"chunk_id": "f#p2#0", "source_path": "课件/ch1.pdf", "page": 2, "text": "调度算法：FCFS 与时间片轮转。"},
+        {"chunk_id": "a#p1#0", "source_path": "课件/进程.pdf", "page": 1, "text": "进程是程序的一次执行。就绪运行阻塞。"},
+        {"chunk_id": "a#p1#1", "source_path": "课件/进程.pdf", "page": 1, "text": "调度算法包括 FCFS 与时间片轮转。"},
+        {"chunk_id": "a#p2#0", "source_path": "课件/进程.pdf", "page": 2, "text": "死锁四个必要条件。"},
     ]
-    assert parent_id_of(chunks[0]) == "课件/ch1.pdf#p1"
+    assert parent_id_of(chunks[0]) == "课件/进程.pdf#p1"
     parents = build_parents(chunks)
     assert len(parents) == 2
     p1 = next(p for p in parents if p["parent_id"].endswith("#p1"))
     assert len(p1["child_ids"]) == 2
 
 
-def test_rerank_prefers_phrase():
+def test_feature_rerank_prefers_relevant():
+    q = "进程调度算法"
     cands = [
+        {"chunk_id": "1", "source_path": "a.md", "text": "天气很好今天出门", "score": 0.9},
+        {"chunk_id": "2", "source_path": "进程.md", "text": "进程调度算法包括 FCFS 与优先级调度", "score": 0.4},
+    ]
+    out = feature_rerank(q, cands, top_k=2)
+    assert out[0]["chunk_id"] == "2"
+    assert "rerank_score" in out[0]
+
+
+def test_rrf_merges_lists():
+    a = [{"chunk_id": "x", "score": 1}, {"chunk_id": "y", "score": 0.5}]
+    b = [{"chunk_id": "y", "score": 1}, {"chunk_id": "z", "score": 0.8}]
+    m = reciprocal_rank_fusion([a, b])
+    ids = [i["chunk_id"] for i in m]
+    assert "y" in ids and ids[0] == "y"
+
+
+def test_hierarchical_hybrid_rerank_pipeline(tmp_path, monkeypatch):
+    from repo_pilot import config
+    from repo_pilot import subject_paths
+
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(subject_paths, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(config, "RAG_HIERARCHICAL", True)
+    monkeypatch.setattr(config, "RAG_HYBRID", True)
+    monkeypatch.setattr(config, "RAG_RERANK", True)
+
+    subject = "RAG测"
+    chunks = [
         {
-            "chunk_id": "1",
-            "text": "完全不相关的内容关于网络协议",
-            "source_path": "a.md",
-            "dense_score": 0.9,
-            "bm25_score": 0.1,
+            "chunk_id": "c1",
+            "source_path": "docs/进程.md",
+            "page": 1,
+            "text": "进程是程序的一次执行过程。进程有就绪、运行、阻塞状态。",
         },
         {
-            "chunk_id": "2",
-            "text": "页面置换算法包括 LRU 与 FIFO，缺页中断会触发置换。",
-            "source_path": "mem.md",
-            "dense_score": 0.5,
-            "bm25_score": 0.8,
+            "chunk_id": "c2",
+            "source_path": "docs/进程.md",
+            "page": 1,
+            "text": "进程调度算法：FCFS、短作业优先、时间片轮转、优先级调度。",
+        },
+        {
+            "chunk_id": "c3",
+            "source_path": "docs/内存.md",
+            "page": 1,
+            "text": "分页内存管理用页表映射逻辑地址到物理地址，缺页会产生中断。",
+        },
+        {
+            "chunk_id": "c4",
+            "source_path": "docs/内存.md",
+            "page": 2,
+            "text": "页面置换算法包括 FIFO、LRU、Clock。",
         },
     ]
-    out = rerank("页面置换算法 LRU", cands, top_k=2)
-    assert out[0]["chunk_id"] == "2"
+    build_subject_index(subject, chunks)
+    clear_index_cache()
+
+    assert load_subject_index(subject) is not None
+    assert load_subject_parent_index(subject) is not None
+
+    hits = search("进程调度 FCFS", top_k=2, subject=subject)
+    assert len(hits) <= 2
+    assert hits
+    # 应偏向进程相关，而非纯内存
+    joined = " ".join(h["text"] for h in hits)
+    assert "调度" in joined or "进程" in joined
+    assert any(h.get("rerank_score") is not None or h.get("score") is not None for h in hits)
 
 
-def test_full_pipeline_subject(tmp_path, monkeypatch):
+def test_search_can_disable_stages(tmp_path, monkeypatch):
     from repo_pilot import config
     from repo_pilot import subject_paths
 
     monkeypatch.setattr(config, "DATA_DIR", tmp_path / "data")
     monkeypatch.setattr(subject_paths, "DATA_DIR", tmp_path / "data")
 
-    subject = "RAG管线测"
+    subject = "RAG关"
     chunks = [
-        {
-            "chunk_id": "os#p1#0",
-            "source_path": "课件/进程.pdf",
-            "page": 1,
-            "text": "进程是程序的一次执行过程，具有就绪、运行、阻塞状态。",
-            "doc_type": "courseware",
-        },
-        {
-            "chunk_id": "os#p1#1",
-            "source_path": "课件/进程.pdf",
-            "page": 1,
-            "text": "进程控制块 PCB 保存进程的上下文信息。",
-            "doc_type": "courseware",
-        },
-        {
-            "chunk_id": "os#p2#0",
-            "source_path": "课件/内存.pdf",
-            "page": 1,
-            "text": "虚拟内存通过页表完成逻辑地址到物理地址映射，缺页时触发页面置换。",
-            "doc_type": "courseware",
-        },
-        {
-            "chunk_id": "os#p3#0",
-            "source_path": "课件/死锁.pdf",
-            "page": 1,
-            "text": "死锁需要互斥、占有且等待、不可抢占、循环等待四个条件。",
-            "doc_type": "courseware",
-        },
+        {"chunk_id": "1", "source_path": "a.md", "text": "FAISS 向量检索与关键词混合检索示例文本足够长。"},
+        {"chunk_id": "2", "source_path": "b.md", "text": "完全无关的烹饪食谱红烧肉做法步骤说明。"},
     ]
     build_subject_index(subject, chunks)
     clear_index_cache()
-    assert load_subject_index(subject) is not None
-
-    # 路径文件应齐全
-    idx = subject_paths.subject_index_dir(subject)
-    assert (idx / "bm25_children.pkl").exists()
-    assert (idx / "faiss_parents.index").exists()
-    assert (idx / "parents.json").exists()
-
-    hits = search(
-        "页面置换 缺页",
-        top_k=2,
-        subject=subject,
-        hybrid=True,
-        hierarchy=True,
-        do_rerank=True,
-    )
-    assert hits
-    assert all(k in hits[0] for k in ("text", "source_path", "chunk_id", "score"))
-    # 应偏向内存页
-    joined = " ".join(h["text"] for h in hits)
-    assert "页" in joined or "虚拟" in joined
+    hits = search("FAISS 混合检索", top_k=1, subject=subject, hierarchical=False, do_rerank=False, hybrid=True)
+    assert hits[0]["chunk_id"] == "1"

@@ -48,11 +48,13 @@ DEFAULT_CORPUS_SUBPATHS = ["docs", "code/chapter8", "code/chapter9", "README.md"
 CHUNK_SIZE = 800
 CHUNK_OVERLAP = 100
 
-# RAG 管线开关
+# RAG：层级检索 / 混合检索 / 重排
+RAG_HIERARCHICAL = os.getenv("RAG_HIERARCHICAL", "true").lower() == "true"
 RAG_HYBRID = os.getenv("RAG_HYBRID", "true").lower() == "true"
-RAG_HIERARCHY = os.getenv("RAG_HIERARCHY", "true").lower() == "true"
 RAG_RERANK = os.getenv("RAG_RERANK", "true").lower() == "true"
-RAG_PARENT_TOP = int(os.getenv("RAG_PARENT_TOP", "4"))
+# feature = 轻量特征重排（默认）；cross-encoder 需安装 sentence-transformers
+RAG_RERANKER = os.getenv("RAG_RERANKER", "feature").lower()
+RAG_PARENT_TOP_K = int(os.getenv("RAG_PARENT_TOP_K", "5"))
 RAG_CANDIDATE_MULTIPLIER = int(os.getenv("RAG_CANDIDATE_MULTIPLIER", "4"))
 
 # 题库优先级

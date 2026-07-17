@@ -99,11 +99,13 @@ python -m pytest eval/tests/ -v
 - FAISS：`rag/faiss_io.py` Windows 非 ASCII 路径临时目录桥接
 - 搜网入库：`tools/web_ingest.py` + `WEB_SEARCH_INGEST`（高可信自动写入 chunks）
 - OCR：`ingest/ocr_env.py` 自动探测 / `TESSERACT_CMD`；命令 `/ocr`
+- RAG 进阶：层级索引（parent→child）+ 混合检索（向量+关键词+RRF）+ 特征/可选 CE 重排
 
 ## 可选后续（环境 / 发布）
 
 1. 本机安装 [Tesseract](https://github.com/tesseract-ocr/tesseract)（勾选 `chi_sim`）后设 `OCR_ENABLED=true`
 2. 推送 `feature/exam-review` 与标签 `v0.1-original` 到 GitHub
+3. 可选 `RAG_RERANKER=cross-encoder`（需 `sentence-transformers`）
 
 ## 关键文件
 
