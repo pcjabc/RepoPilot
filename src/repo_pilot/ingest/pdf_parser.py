@@ -77,16 +77,23 @@ def parse_pdf(
         "pages_sparse": 0,
         "pages_ocr": 0,
         "pages_ocr_recovered": 0,
+        "pages_failed": 0,
         "ocr_attempted": False,
         "ocr_available": True,  # 若尝试失败会降为 False
         "sparse_page_nums": [],
         "empty_page_nums": [],
+        "failed_page_nums": [],
     }
 
     ocr_failures = 0
     for i, page in enumerate(doc):
         page_no = i + 1
-        text = (page.get_text("text") or "").strip()
+        try:
+            text = (page.get_text("text") or "").strip()
+        except Exception:  # 单页损坏不能让整份 PDF 静默丢失
+            stats["pages_failed"] += 1
+            stats["failed_page_nums"].append(page_no)
+            continue
         used_ocr = False
 
         if len(text) < sparse_threshold:

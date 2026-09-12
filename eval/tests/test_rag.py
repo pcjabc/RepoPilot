@@ -61,6 +61,17 @@ def test_context_builder_trims():
     assert total < 50000
 
 
+def test_context_builder_keeps_current_question_and_does_not_require_duplicate_evidence():
+    history = [{"role": "user", "content": "old" * 2000}]
+    current = {"role": "user", "content": "当前问题：什么是分页？"}
+    chunks = [{"source_path": "内存.pdf", "page": 3, "text": "页表负责地址映射"}]
+    msgs = ContextBuilder.build("摘要", chunks, history + [current], max_tokens=700)
+    assert any("当前问题" in m["content"] for m in msgs)
+    rag_messages = [m for m in msgs if "【RAG 检索】" in m["content"]]
+    assert len(rag_messages) == 1
+    assert "[内存.pdf, p.3]" in rag_messages[0]["content"]
+
+
 def test_blocker_summary():
     state = UserState(subject="操作系统", goal="期末 85+", exam_date="2026-07-30")
     add_blocker(state, "页面置换算法混淆")

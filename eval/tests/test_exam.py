@@ -32,3 +32,8 @@ def test_setup_and_plan():
     setup(state, "测试科目", "E:/tmp", "2026-07-20", "2026-07-25")
     plan = build_plan(state)
     assert len(plan) == 6
+
+
+def test_invalid_exam_date_is_rejected():
+    with pytest.raises(ValueError, match="考试日期"):
+        generate_review_plan("OS", "2026-07-30", "2026-07-20")

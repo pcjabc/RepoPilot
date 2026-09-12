@@ -22,6 +22,7 @@ def build_coverage_report(
     pages_sparse = 0
     pages_ocr = 0
     pages_ocr_recovered = 0
+    pages_failed = 0
     ocr_unavailable = False
 
     for stats in pdf_stats_by_path.values():
@@ -30,6 +31,7 @@ def build_coverage_report(
         pages_sparse += int(stats.get("pages_sparse") or 0)
         pages_ocr += int(stats.get("pages_ocr") or 0)
         pages_ocr_recovered += int(stats.get("pages_ocr_recovered") or 0)
+        pages_failed += int(stats.get("pages_failed") or 0)
         if stats.get("ocr_attempted") and not stats.get("ocr_available", True):
             ocr_unavailable = True
 
@@ -56,6 +58,8 @@ def build_coverage_report(
         warn.append(f"检测到 {pages_sparse} 个稀疏/空页，未通过 OCR 恢复文本")
     if ocr_unavailable:
         warn.append("已尝试 OCR 但环境不可用（需安装 Tesseract 或 pytesseract）")
+    if pages_failed:
+        warn.append(f"{pages_failed} 个 PDF 页面解析异常，详见 pdf_stats.failed_page_nums")
     if files_empty:
         warn.append(f"{len(files_empty)} 个文件未产出 chunks/题目")
 
@@ -74,6 +78,7 @@ def build_coverage_report(
         "pages_sparse": pages_sparse,
         "pages_ocr": pages_ocr,
         "pages_ocr_recovered": pages_ocr_recovered,
+        "pages_failed": pages_failed,
         "page_coverage_ratio": page_coverage_ratio,
         "chunks_total": len(chunks),
         "questions_total": len(questions),

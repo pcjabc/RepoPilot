@@ -96,7 +96,8 @@ def test_agent_skip_web_when_local_ok(monkeypatch):
 
     reply, sources = agent._rag_answer("进程是什么")
     assert called["web"] == 0
-    assert reply == "本地回答"
+    assert reply.startswith("本地回答")
+    assert "[课件/a.md]" in reply
     assert sources[0]["source_path"] == "课件/a.md"
 
 
@@ -121,3 +122,19 @@ def test_search_command(monkeypatch):
     monkeypatch.setattr(agent_mod, "chat", lambda messages, temperature=0.3: "强制搜网结果")
     reply = agent.handle_command("/search 死锁")
     assert reply == "强制搜网结果"
+
+
+def test_failed_web_search_does_not_bypass_refusal(monkeypatch):
+    agent = ExamPilotAgent(UserState(user_id="t_web4", subject="OS", corpus_path="x", exam_date="2026-07-30"))
+    from repo_pilot.agent import agent as agent_mod
+
+    monkeypatch.setattr(agent_mod, "search", lambda *a, **k: [])
+    monkeypatch.setattr(
+        agent_mod,
+        "web_search",
+        lambda *a, **k: [{"title": "网络搜索失败", "source_path": "网络搜索失败", "text": "TimeoutError"}],
+    )
+    monkeypatch.setattr(agent_mod, "chat", lambda *a, **k: (_ for _ in ()).throw(AssertionError("不应调用 LLM")))
+    reply, sources = agent._rag_answer("/search 不存在的问题")
+    assert "资料未提及" in reply
+    assert "联网检索也失败" in reply

@@ -61,4 +61,7 @@ class Grader:
             "feedback": feedback,
             "origin": question.get("origin", ""),
             "source_path": question.get("source_path", ""),
+            "chapter": question.get("chapter", ""),
+            "knowledge_point": question.get("knowledge_point", ""),
+            "error_reason_hint": question.get("error_reason_hint", ""),
         }

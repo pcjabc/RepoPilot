@@ -15,7 +15,8 @@ from repo_pilot.llm.client import chat
 from repo_pilot.notes import user_state as notes
 from repo_pilot.quiz.engine import QuizSession, pick_questions
 from repo_pilot.quiz.grader import Grader
-from repo_pilot.rag.retriever import build_prompt, clear_index_cache, search
+from repo_pilot.rag.retriever import clear_index_cache, search
+from repo_pilot.rag.citations import REFUSAL_TEXT, append_citation_if_missing
 from repo_pilot.tools.web_ingest import ingest_web_hits
 from repo_pilot.tools.web_search import (
     extract_search_query,
@@ -119,19 +120,20 @@ class ExamPilotAgent:
         if not self.quiz_session or self.quiz_session.finished:
             return "当前无进行中的答题。输入 /quiz [章节] 开始。"
         result = self.quiz_session.submit(answer, self.grader)
-        if not result.get("correct"):
-            notes.add_wrong(
-                self.state,
-                {
-                    "qid": result.get("qid"),
-                    "stem": result.get("stem"),
-                    "type": result.get("type"),
-                    "user_answer": result.get("user_answer"),
-                    "correct_answer": result.get("correct_answer"),
-                },
-            )
+        snapshot = notes.record_quiz_result(self.state, result)
+        if self.state.review_start and self.state.exam_date:
+            notes.build_plan(self.state)
         fb = "✓" if result.get("correct") else "✗"
-        msg = f"{fb} {result.get('feedback', '')}"
+        msg = (
+            f"{fb} {result.get('feedback', '')}\n"
+            f"知识点：{snapshot['knowledge_point']} | 掌握度：{snapshot['mastery']:.0%} | "
+            f"下次复习：{snapshot['next_review_due']}"
+        )
+        if not result.get("correct"):
+            from repo_pilot.quiz.learning import ERROR_REASONS, attribute_error
+
+            reason = attribute_error(result)
+            msg += f" | 归因：{ERROR_REASONS[reason]}"
         if self.quiz_session.finished:
             correct_n = sum(1 for r in self.quiz_session.results if r.get("correct"))
             total = len(self.quiz_session.results)
@@ -146,9 +148,26 @@ class ExamPilotAgent:
         force_web = wants_web_search(user_text)
         query = extract_search_query(user_text) if force_web else user_text
         rag_chunks = search(query, top_k=5, subject=self.subject)
+        local_ok = local_rag_sufficient(rag_chunks)
         web_chunks: list[dict] = []
-        if force_web or (WEB_SEARCH_AUTO and not local_rag_sufficient(rag_chunks)):
+        if force_web or (WEB_SEARCH_AUTO and not local_ok):
             web_chunks = web_search(query, max_results=5, subject=self.subject)
+        web_errors = [w for w in web_chunks if w.get("title") == "网络搜索失败"]
+        web_chunks = [
+            w
+            for w in web_chunks
+            if w.get("title") != "网络搜索失败"
+            and str(w.get("source_path") or w.get("url") or "").startswith(("http://", "https://"))
+        ]
+        if not local_ok and not web_chunks:
+            suffix = ""
+            if web_errors:
+                suffix = f" 联网检索也失败：{web_errors[0].get('text', '')[:160]}"
+            else:
+                suffix = " 可补充资料后 /reindex，或用 /search 明确联网检索。"
+            reply = f"{REFUSAL_TEXT}：当前本地资料没有足够可靠的证据。{suffix}".strip()
+            self._append_history(user_text, reply)
+            return reply, rag_chunks
         summary = notes.get_summary(self.state)
         wrongs = notes.get_open_wrongs(self.state)
         extra = ""
@@ -162,10 +181,12 @@ class ExamPilotAgent:
             user_state_summary=summary,
             rag_chunks=rag_chunks,
             web_chunks=web_chunks,
-            recent_messages=self.recent_messages
-            + [{"role": "user", "content": build_prompt(query, rag_chunks, web_chunks) + extra}],
+            # 证据已由 ContextBuilder 分区注入，当前消息只保留问题，避免重复占用 token。
+            recent_messages=self.recent_messages + [{"role": "user", "content": query + extra}],
         )
         reply = chat(messages)
+        if local_ok:
+            reply = append_citation_if_missing(reply, rag_chunks)
         if web_chunks and self.subject and WEB_SEARCH_INGEST:
             saved = ingest_web_hits(
                 self.subject,
@@ -177,7 +198,7 @@ class ExamPilotAgent:
                 reply += f"\n\n（已将 {saved['added']} 条高可信网页写入本地知识库）"
         self._append_history(user_text, reply)
         # 返回给 UI 的来源：本地优先，再附网页 URL
-        sources = rag_chunks + [
+        sources = (rag_chunks if local_ok else []) + [
             {"source_path": w.get("source_path"), "text": w.get("snippet", "")} for w in web_chunks
         ]
         return reply, sources
@@ -206,13 +227,16 @@ class ExamPilotAgent:
         cmd = cmd.strip()
         parsed = notes.parse_setup_command(cmd)
         if parsed:
-            notes.setup(
-                self.state,
-                parsed["subject"],
-                parsed["corpus_path"],
-                parsed["review_start"],
-                parsed["exam_date"],
-            )
+            try:
+                notes.setup(
+                    self.state,
+                    parsed["subject"],
+                    parsed["corpus_path"],
+                    parsed["review_start"],
+                    parsed["exam_date"],
+                )
+            except ValueError as exc:
+                return f"配置失败：{exc}"
             cp = Path(parsed["corpus_path"])
             if not cp.exists():
                 return f"已保存设置，但资料路径不存在：{cp}"
@@ -313,7 +337,8 @@ class ExamPilotAgent:
         lines = [
             f"【覆盖率】{manifest.get('summary', self.state.ingest_status)}",
             f"物理页 {cov.get('pages_physical', 0)} / 有文本 {cov.get('pages_with_text', 0)} / "
-            f"稀疏 {cov.get('pages_sparse', 0)} / OCR 恢复 {cov.get('pages_ocr_recovered', 0)}",
+            f"失败 {cov.get('pages_failed', 0)} / 稀疏 {cov.get('pages_sparse', 0)} / "
+            f"OCR 恢复 {cov.get('pages_ocr_recovered', 0)}",
             f"chunks {cov.get('chunks_total', 0)} | 习题 {cov.get('questions_total', 0)} "
             f"| 题型 {cov.get('questions_by_type', {})}",
             f"校验 {cov.get('checks', {})}",
@@ -331,6 +356,8 @@ class ExamPilotAgent:
                 "review_start": self.state.review_start,
                 "exam_date": self.state.exam_date,
                 "corpus_path": self.state.corpus_path,
+                "knowledge_state": self.state.knowledge_state,
+                "wrong_book": self.state.wrong_book,
             },
         )
         n = result.get("section_count", 0)
@@ -344,7 +371,13 @@ class ExamPilotAgent:
     def _export_mindmap(self) -> str:
         if not self.subject:
             return "请先 /setup 配置科目与资料。"
-        result = export_mindmap(self.subject)
+        result = export_mindmap(
+            self.subject,
+            state_meta={
+                "knowledge_state": self.state.knowledge_state,
+                "wrong_book": self.state.wrong_book,
+            },
+        )
         n = result.get("section_count", 0)
         return (
             f"已生成超简思维导图（{n} 节，每节 ≤3 要点）\n"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import re
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,14 @@ from repo_pilot.subject_paths import (
 )
 
 _EXERCISE_HINTS = ("习题", "作业", "真题", "试卷", "练习", "exam", "homework", "exercise")
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def _iter_files(corpus_root: Path) -> list[Path]:
@@ -72,6 +81,7 @@ def ingest_subject(subject: str, corpus_path: Path) -> dict[str, Any]:
     file_entries: list[dict[str, Any]] = []
     pdf_stats_by_path: dict[str, dict[str, Any]] = {}
     warnings: list[str] = []
+    document_hashes: dict[str, str] = {}
 
     for fp in _iter_files(corpus_path):
         try:
@@ -86,9 +96,12 @@ def ingest_subject(subject: str, corpus_path: Path) -> dict[str, Any]:
             "pages_physical": 0,
             "pages_with_text": 0,
             "page_coverage_ratio": None,
+            "status": "pending",
         }
 
         try:
+            document_hashes[rel] = _sha256(fp)
+            entry["document_hash"] = document_hashes[rel]
             if fp.suffix.lower() == ".pdf":
                 pages, stats = parse_pdf(fp)
                 pdf_stats_by_path[rel] = stats
@@ -97,6 +110,7 @@ def ingest_subject(subject: str, corpus_path: Path) -> dict[str, Any]:
                 entry["page_coverage_ratio"] = stats["page_coverage_ratio"]
                 entry["pages_sparse"] = stats["pages_sparse"]
                 entry["pages_ocr_recovered"] = stats["pages_ocr_recovered"]
+                entry["pages_failed"] = stats.get("pages_failed", 0)
                 file_chunks = 0
                 for pg in pages:
                     file_chunks += _append_text_chunks(
@@ -139,7 +153,15 @@ def ingest_subject(subject: str, corpus_path: Path) -> dict[str, Any]:
             warnings.append(f"{rel}: {type(exc).__name__}: {exc}")
             entry["error"] = str(exc)
 
+        entry["status"] = "failed" if entry.get("error") else ("empty" if entry["chunks"] == 0 and entry["questions"] == 0 else "parsed")
+
         file_entries.append(entry)
+
+    version_payload = "|".join(f"{path}:{document_hashes[path]}" for path in sorted(document_hashes))
+    index_version = hashlib.sha256(version_payload.encode("utf-8")).hexdigest()[:16]
+    for chunk in chunks:
+        chunk["document_hash"] = document_hashes.get(str(chunk.get("source_path") or ""), "")
+        chunk["index_version"] = index_version
 
     coverage = build_coverage_report(
         subject=subject,
@@ -179,6 +201,7 @@ def ingest_subject(subject: str, corpus_path: Path) -> dict[str, Any]:
         "chunks_total": coverage["chunks_total"],
         "warnings": coverage["warnings"],
         "coverage": coverage,
+        "index_version": index_version,
         "summary": format_coverage_summary(coverage),
     }
 

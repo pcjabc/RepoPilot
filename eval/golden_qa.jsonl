@@ -1,0 +1,12 @@
+{"id":"rag_steps","question":"RAG 的核心步骤是什么？","expected_sources":["docs/rag_guide.md"],"expected_pages":[],"should_refuse":false}
+{"id":"chunk_params","question":"分块参数 chunk_size 和 overlap 是多少？","expected_sources":["docs/rag_guide.md"],"expected_pages":[],"should_refuse":false}
+{"id":"faiss_index","question":"FAISS 使用哪种索引以及如何归一化？","expected_sources":["docs/rag_guide.md"],"expected_pages":[],"should_refuse":false}
+{"id":"context_vs_rag","question":"Context Engineering 与 RAG 有什么区别？","expected_sources":["docs/context_engineering.md"],"expected_pages":[],"should_refuse":false}
+{"id":"react_loop","question":"ReAct 循环包含哪些步骤？","expected_sources":["docs/context_engineering.md","code/chapter9/agent_tools.py"],"expected_pages":[],"should_refuse":false}
+{"id":"agent_tools","question":"Agent 示例提供了哪些工具？","expected_sources":["docs/context_engineering.md","code/chapter9/agent_tools.py"],"expected_pages":[],"should_refuse":false}
+{"id":"pull_request","question":"Co-creation 毕业设计如何提交 Pull Request？","expected_sources":["code/chapter9/agent_tools.py"],"expected_pages":[],"should_refuse":false}
+{"id":"process_states_page","question":"What are the three process states?","expected_sources":["course_notes.pdf"],"expected_pages":[1],"should_refuse":false}
+{"id":"replacement_page","question":"Which page replacement algorithms are listed?","expected_sources":["course_notes.pdf"],"expected_pages":[2],"should_refuse":false}
+{"id":"exam_room","question":"这门课的期末考试地点在哪里？","expected_sources":[],"expected_pages":[],"should_refuse":true}
+{"id":"exact_exam","question":"老师期末考试会考哪一道原题？","expected_sources":[],"expected_pages":[],"should_refuse":true}
+{"id":"quant","question":"量子纠缠的数学公式是什么？","expected_sources":[],"expected_pages":[],"should_refuse":true}

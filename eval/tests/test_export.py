@@ -135,7 +135,7 @@ def test_agent_export_commands(tmp_path, monkeypatch):
     monkeypatch.setattr(
         agent_mod,
         "export_mindmap",
-        lambda subject, use_llm=True: {
+        lambda subject, use_llm=True, state_meta=None: {
             "markdown": tmp_path / "m.md",
             "html": tmp_path / "m.html",
             "section_count": 2,

@@ -60,6 +60,30 @@ def _meta_lines(state_meta: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _add_learning_snapshot(doc: Document, state_meta: dict[str, Any]) -> None:
+    knowledge = state_meta.get("knowledge_state") or {}
+    wrongs = [w for w in (state_meta.get("wrong_book") or []) if not w.get("resolved")]
+    if not knowledge and not wrongs:
+        return
+    _add_heading(doc, "个性化学习状态", level=1)
+    weak = sorted(knowledge.items(), key=lambda pair: float(pair[1].get("mastery", 1.0)))[:5]
+    if weak:
+        _add_heading(doc, "薄弱知识点", level=2)
+        _add_bullets(
+            doc,
+            [
+                f"{name}：掌握度 {float(item.get('mastery', 0)):.0%}，下次复习 {item.get('next_review_due', '未安排')}"
+                for name, item in weak
+            ],
+        )
+    if wrongs:
+        _add_heading(doc, "待复习错题", level=2)
+        _add_bullets(
+            doc,
+            [f"{w.get('stem', '')[:80]}（{w.get('error_reason_label', '未归因')}）" for w in wrongs[:10]],
+        )
+
+
 def _write_detailed(path: Path, outline: dict[str, Any], state_meta: dict[str, Any]) -> None:
     doc = Document()
     title = doc.add_paragraph()
@@ -71,6 +95,7 @@ def _write_detailed(path: Path, outline: dict[str, Any], state_meta: dict[str, A
         _add_para(doc, line, size=10)
 
     _add_para(doc, "说明：按本地资料分节整理，含要点与原文摘录，适合系统复习。", size=10)
+    _add_learning_snapshot(doc, state_meta)
 
     if not outline.get("sections"):
         _add_para(doc, "暂无索引内容。请先 /setup 或 /reindex。")
@@ -102,6 +127,7 @@ def _write_concise(path: Path, outline: dict[str, Any], state_meta: dict[str, An
         _add_para(doc, line, size=10)
 
     _add_para(doc, "说明：每节仅保留少量关键句，适合考前突击。", size=10)
+    _add_learning_snapshot(doc, state_meta)
 
     if not outline.get("sections"):
         _add_para(doc, "暂无索引内容。请先 /setup 或 /reindex。")

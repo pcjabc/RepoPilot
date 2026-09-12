@@ -18,6 +18,7 @@ from repo_pilot.config import (
     RAG_RERANK,
 )
 from repo_pilot.rag.index import VectorIndex, load_subject_index, load_subject_parent_index
+from repo_pilot.rag.citations import citation_label
 from repo_pilot.rag.rerank import reciprocal_rank_fusion, rerank
 from repo_pilot.subject_paths import subject_chunks
 
@@ -52,6 +53,8 @@ def _to_hit(meta: dict[str, Any], score: float) -> dict[str, Any]:
         "page": meta.get("page"),
         "doc_type": meta.get("doc_type"),
         "title": meta.get("title"),
+        "document_hash": meta.get("document_hash"),
+        "index_version": meta.get("index_version"),
     }
 
 
@@ -251,7 +254,8 @@ def build_prompt(
         if c.get("rerank_score") is not None:
             extra += f" rerank={c['rerank_score']:.3f}"
         ctx_lines.append(
-            f"[{i}] source_path={c['source_path']} chunk_id={c['chunk_id']}{extra}\n{c['text']}"
+            f"[{i}] citation={citation_label(c)} source_path={c['source_path']} "
+            f"page={c.get('page')} chunk_id={c['chunk_id']}{extra}\n{c['text']}"
         )
     ctx = "\n\n".join(ctx_lines) if ctx_lines else "（本地无命中）"
     web_block = ""
@@ -267,7 +271,7 @@ def build_prompt(
         f"用户问题：{query}\n\n"
         f"【本地检索片段】\n{ctx}{web_block}\n\n"
         "回答要求：\n"
-        "1. 优先依据本地 source_path；使用网页时必须写出 URL\n"
+        "1. 本地引用必须使用检索片段给出的 citation（含 PDF 页码）；使用网页时必须写出 URL\n"
         "2. 本地不足且无可用网页时，明确说「资料未提及」\n"
         "3. 结合用户复习进度与错题给出可执行建议"
     )

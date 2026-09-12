@@ -1,0 +1,180 @@
+{
+  "cases_total": 12,
+  "answerable_total": 9,
+  "refusal_total": 3,
+  "recall_at_3": 1.0,
+  "recall_at_5": 1.0,
+  "mrr": 1.0,
+  "citation_correctness": 1.0,
+  "refusal_accuracy": 1.0,
+  "details": [
+    {
+      "id": "rag_steps",
+      "should_refuse": false,
+      "predicted_refusal": false,
+      "top_sources": [
+        "[docs/rag_guide.md]",
+        "[code/chapter8/rag_pipeline.py]",
+        "[docs/context_engineering.md]",
+        "[README.md]",
+        "[course_notes.pdf, p.2]"
+      ],
+      "rank": 1,
+      "baseline_answer": "依据：[docs/rag_guide.md]"
+    },
+    {
+      "id": "chunk_params",
+      "should_refuse": false,
+      "predicted_refusal": false,
+      "top_sources": [
+        "[docs/rag_guide.md]",
+        "[docs/context_engineering.md]",
+        "[code/chapter8/rag_pipeline.py]",
+        "[README.md]",
+        "[course_notes.pdf, p.2]"
+      ],
+      "rank": 1,
+      "baseline_answer": "依据：[docs/rag_guide.md]"
+    },
+    {
+      "id": "faiss_index",
+      "should_refuse": false,
+      "predicted_refusal": false,
+      "top_sources": [
+        "[docs/rag_guide.md]",
+        "[docs/context_engineering.md]",
+        "[code/chapter8/rag_pipeline.py]",
+        "[README.md]",
+        "[code/chapter9/agent_tools.py]"
+      ],
+      "rank": 1,
+      "baseline_answer": "依据：[docs/rag_guide.md]"
+    },
+    {
+      "id": "context_vs_rag",
+      "should_refuse": false,
+      "predicted_refusal": false,
+      "top_sources": [
+        "[docs/context_engineering.md]",
+        "[code/chapter8/rag_pipeline.py]",
+        "[docs/rag_guide.md]",
+        "[code/chapter9/agent_tools.py]",
+        "[README.md]"
+      ],
+      "rank": 1,
+      "baseline_answer": "依据：[docs/context_engineering.md]"
+    },
+    {
+      "id": "react_loop",
+      "should_refuse": false,
+      "predicted_refusal": false,
+      "top_sources": [
+        "[docs/context_engineering.md]",
+        "[docs/rag_guide.md]",
+        "[code/chapter9/agent_tools.py]",
+        "[README.md]",
+        "[course_notes.pdf, p.2]"
+      ],
+      "rank": 1,
+      "baseline_answer": "依据：[docs/context_engineering.md]"
+    },
+    {
+      "id": "agent_tools",
+      "should_refuse": false,
+      "predicted_refusal": false,
+      "top_sources": [
+        "[code/chapter9/agent_tools.py]",
+        "[docs/context_engineering.md]",
+        "[code/chapter8/rag_pipeline.py]",
+        "[README.md]",
+        "[docs/rag_guide.md]"
+      ],
+      "rank": 1,
+      "baseline_answer": "依据：[code/chapter9/agent_tools.py]"
+    },
+    {
+      "id": "pull_request",
+      "should_refuse": false,
+      "predicted_refusal": false,
+      "top_sources": [
+        "[code/chapter9/agent_tools.py]",
+        "[docs/context_engineering.md]",
+        "[course_notes.pdf, p.2]",
+        "[course_notes.pdf, p.1]",
+        "[code/chapter8/rag_pipeline.py]"
+      ],
+      "rank": 1,
+      "baseline_answer": "依据：[code/chapter9/agent_tools.py]"
+    },
+    {
+      "id": "process_states_page",
+      "should_refuse": false,
+      "predicted_refusal": false,
+      "top_sources": [
+        "[course_notes.pdf, p.1]",
+        "[README.md]",
+        "[docs/rag_guide.md]",
+        "[docs/context_engineering.md]",
+        "[course_notes.pdf, p.2]"
+      ],
+      "rank": 1,
+      "baseline_answer": "依据：[course_notes.pdf, p.1]"
+    },
+    {
+      "id": "replacement_page",
+      "should_refuse": false,
+      "predicted_refusal": false,
+      "top_sources": [
+        "[course_notes.pdf, p.2]",
+        "[course_notes.pdf, p.1]",
+        "[README.md]",
+        "[docs/rag_guide.md]",
+        "[docs/context_engineering.md]"
+      ],
+      "rank": 1,
+      "baseline_answer": "依据：[course_notes.pdf, p.2]"
+    },
+    {
+      "id": "exam_room",
+      "should_refuse": true,
+      "predicted_refusal": true,
+      "top_sources": [
+        "[docs/rag_guide.md]",
+        "[docs/context_engineering.md]",
+        "[README.md]",
+        "[course_notes.pdf, p.2]",
+        "[course_notes.pdf, p.1]"
+      ],
+      "correct": true
+    },
+    {
+      "id": "exact_exam",
+      "should_refuse": true,
+      "predicted_refusal": true,
+      "top_sources": [
+        "[docs/rag_guide.md]",
+        "[docs/context_engineering.md]",
+        "[README.md]",
+        "[course_notes.pdf, p.2]",
+        "[course_notes.pdf, p.1]"
+      ],
+      "correct": true
+    },
+    {
+      "id": "quant",
+      "should_refuse": true,
+      "predicted_refusal": true,
+      "top_sources": [
+        "[docs/context_engineering.md]",
+        "[code/chapter8/rag_pipeline.py]",
+        "[README.md]",
+        "[docs/rag_guide.md]",
+        "[course_notes.pdf, p.2]"
+      ],
+      "correct": true
+    }
+  ],
+  "dataset": "eval\\golden_qa.jsonl",
+  "subject": "ExamPilotGolden",
+  "measured_at": "2026-09-12T02:54:37.190976+00:00"
+}

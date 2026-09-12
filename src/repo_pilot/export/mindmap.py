@@ -13,7 +13,7 @@ from repo_pilot.subject_paths import sanitize_subject, subject_outputs
 MINDMAP_MAX_SECTIONS = 8
 
 
-def outline_to_markmap_md(outline: dict[str, Any]) -> str:
+def outline_to_markmap_md(outline: dict[str, Any], state_meta: dict[str, Any] | None = None) -> str:
     subject = outline.get("subject") or "复习"
     lines = [f"# {subject}", ""]
     for sec in (outline.get("sections") or [])[:MINDMAP_MAX_SECTIONS]:
@@ -24,6 +24,14 @@ def outline_to_markmap_md(outline: dict[str, Any]) -> str:
             if len(node) > 36:
                 node = node[:35] + "…"
             lines.append(f"- {node}")
+        lines.append("")
+    state_meta = state_meta or {}
+    knowledge = state_meta.get("knowledge_state") or {}
+    weak = sorted(knowledge.items(), key=lambda pair: float(pair[1].get("mastery", 1.0)))[:5]
+    if weak:
+        lines.append("## 个性化薄弱点")
+        for name, item in weak:
+            lines.append(f"- {name}（{float(item.get('mastery', 0)):.0%}）")
         lines.append("")
     if len(lines) <= 2:
         lines.extend(["## 暂无内容", "- 请先 /setup 或 /reindex", ""])
@@ -73,6 +81,7 @@ def export_mindmap(
     subject: str,
     *,
     use_llm: bool = True,
+    state_meta: dict[str, Any] | None = None,
 ) -> dict[str, Path | str | int]:
     """
     生成 markmap.md + mindmap.html。
@@ -84,7 +93,7 @@ def export_mindmap(
         **outline,
         "sections": (outline.get("sections") or [])[:MINDMAP_MAX_SECTIONS],
     }
-    md = outline_to_markmap_md(outline)
+    md = outline_to_markmap_md(outline, state_meta=state_meta)
     out_dir = subject_outputs(subject)
     safe = sanitize_subject(subject)
     md_path = out_dir / f"{safe}_思维导图.md"

@@ -1,10 +1,10 @@
-# RepoPilot 一键启动 (PowerShell)
+# ExamPilot one-click start (PowerShell)
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
 if (-not (Test-Path ".env")) {
     Copy-Item ".env.example" ".env"
-    Write-Host "已创建 .env，请填写 LLM_API_KEY 后重新运行。" -ForegroundColor Yellow
+    Write-Host "Created .env - set LLM_API_KEY and re-run." -ForegroundColor Yellow
     exit 1
 }
 
@@ -17,13 +17,13 @@ $env:PYTHONPATH = Join-Path $PSScriptRoot "src"
 
 $indexPath = "data\index\faiss.index"
 if (-not (Test-Path $indexPath)) {
-    Write-Host "首次运行：正在 ingest corpus..." -ForegroundColor Cyan
+    Write-Host "First run: ingesting corpus..." -ForegroundColor Cyan
     if (-not (Test-Path "E:\projects\hello-agents\README.md")) {
-        Write-Host "hello-agents 未就绪，使用 demo_corpus" -ForegroundColor Yellow
+        Write-Host "hello-agents missing, using demo_corpus" -ForegroundColor Yellow
         $env:CORPUS_PATH = Join-Path $PSScriptRoot "data\demo_corpus"
     }
     & $py -m repo_pilot.ingest.ingest
 }
 
-Write-Host "启动 ExamPilot (Streamlit)..." -ForegroundColor Green
-& $py -m streamlit run src/repo_pilot/app.py
+Write-Host "Starting ExamPilot (Streamlit)..." -ForegroundColor Green
+& $py -m streamlit run src/repo_pilot/app.py --server.headless true

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from repo_pilot.rag.citations import citation_label
+
 try:
     import tiktoken
 except ImportError:
@@ -13,7 +15,7 @@ except ImportError:
 SYSTEM_PROMPT = """你是 ExamPilot 期末复习领航助手。
 用户会在运行时提供科目、资料路径、考试日期；你优先依据本地资料检索（RAG）与用户复习状态（计划、进度、错题本）回答。
 本地不足时可能附带【网络补充】：须标注来自网页的 URL，并说明与本地资料的关系；勿把网络内容冒充课件。
-引用本地资料时必须写出 source_path。本地无依据且无可用网页时说「资料未提及」。
+引用本地资料时必须使用 [source_path, p.N]；非分页资料使用 [source_path]。本地无依据且无可用网页时说「资料未提及」。
 答题时优先使用题库中的真题和课后习题。"""
 
 
@@ -54,7 +56,7 @@ class ContextBuilder:
 
         rag_lines = []
         for c in rag_chunks:
-            rag_lines.append(f"- [{c['source_path']}] {c['text'][:400]}")
+            rag_lines.append(f"- {citation_label(c)} {c['text'][:400]}")
         rag_content = "【RAG 检索】\n" + ("\n".join(rag_lines) if rag_lines else "（无检索结果）")
         rag_msg = {"role": "system", "content": rag_content}
 
@@ -83,7 +85,8 @@ class ContextBuilder:
             return core + trimmed_recent
 
         messages = assemble()
-        while total_tokens(messages) > max_tokens and len(trimmed_recent) > 0:
+        # 当前问题（最后一条）不可被历史裁剪误删。
+        while total_tokens(messages) > max_tokens and len(trimmed_recent) > 1:
             trimmed_recent.pop(0)
             messages = assemble()
 
@@ -100,6 +103,13 @@ class ContextBuilder:
 
         if total_tokens(messages) > max_tokens:
             notes_msg["content"] = _trim_text(notes_msg["content"], 300)
+            messages = assemble()
+
+        if total_tokens(messages) > max_tokens and trimmed_recent:
+            fixed = total_tokens([system_msg, notes_msg, rag_msg] + ([web_msg] if web_msg else []))
+            trimmed_recent[-1]["content"] = _trim_text(
+                trimmed_recent[-1]["content"], max(200, max_tokens - fixed)
+            )
             messages = assemble()
 
         return messages

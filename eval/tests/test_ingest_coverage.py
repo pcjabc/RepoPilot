@@ -127,7 +127,11 @@ def test_ingest_manifest_coverage(tmp_path, monkeypatch):
     assert cov["chunks_total"] >= 1
     assert cov["questions_total"] >= 1
     assert "page_coverage_ratio" in cov
+    assert "pages_failed" in cov
     assert "summary" in manifest
+    assert len(manifest["index_version"]) == 16
+    chunks = [json.loads(line) for line in (tmp_path / "data" / "subjects" / "CovTest" / "chunks.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert all(c.get("document_hash") and c.get("index_version") == manifest["index_version"] for c in chunks)
     assert (tmp_path / "data" / "subjects" / "CovTest" / "ingest_manifest.json").exists()
 
 

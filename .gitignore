@@ -10,3 +10,5 @@ data/cache/
 data/chunks.jsonl
 outputs/
 .streamlit/
+EXAMPILOT_HANDOFF.md
+tmp_resume_text.txt

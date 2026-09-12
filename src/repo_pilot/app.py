@@ -14,6 +14,7 @@ import streamlit as st
 
 from repo_pilot.agent.agent import ExamPilotAgent
 from repo_pilot.notes import user_state as notes
+from repo_pilot.rag.citations import citation_label
 
 st.set_page_config(page_title="ExamPilot", page_icon="📚", layout="wide")
 USER_ID = "default"
@@ -101,7 +102,22 @@ def sidebar_wrongs(state: notes.UserState) -> None:
         st.sidebar.success("暂无错题")
         return
     for w in wrongs[:8]:
-        st.sidebar.warning(w.get("stem", w.get("issue", ""))[:50])
+            st.sidebar.warning(w.get("stem", w.get("issue", ""))[:50])
+
+
+def sidebar_learning(state: notes.UserState) -> None:
+    weak = notes.get_weak_topics(state, 3)
+    due = notes.get_due_reviews(state)
+    if not weak and not due:
+        return
+    st.sidebar.subheader("学习状态")
+    for item in weak:
+        st.sidebar.progress(
+            float(item.get("mastery", 0)),
+            text=f"{item['knowledge_point']} · {float(item.get('mastery', 0)):.0%}",
+        )
+    if due:
+        st.sidebar.warning("今日到期复习：" + "、".join(x["knowledge_point"] for x in due[:3]))
 
 
 def tab_chat(agent: ExamPilotAgent) -> None:
@@ -129,7 +145,7 @@ def tab_chat(agent: ExamPilotAgent) -> None:
                 reply, sources = cmd_reply, []
             else:
                 reply, rag_chunks = agent.run(prompt)
-                sources = [c["source_path"] for c in rag_chunks[:3]]
+                sources = [citation_label(c) for c in rag_chunks[:3]]
 
         st.session_state.messages.append({"role": "assistant", "content": reply, "sources": sources})
         st.rerun()
@@ -175,6 +191,7 @@ def main() -> None:
     state = agent.state
     sidebar_setup(state)
     sidebar_plan(state)
+    sidebar_learning(state)
     sidebar_wrongs(state)
 
     t1, t2, t3 = st.tabs(["💬 聊天", "⚡ 答题", "📕 错题本"])

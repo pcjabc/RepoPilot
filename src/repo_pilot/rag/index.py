@@ -51,7 +51,7 @@ def _build_index_at(
             "source_path": c.get("source_path", ""),
             "text": c.get("text", ""),
         }
-        for k in ("page", "doc_type", "parent_id", "title", "child_ids"):
+        for k in ("page", "doc_type", "parent_id", "title", "child_ids", "document_hash", "index_version"):
             if k in c and c[k] is not None:
                 row[k] = c[k]
         if id_field == "parent_id":
